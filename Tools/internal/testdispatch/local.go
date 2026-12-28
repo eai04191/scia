@@ -3,6 +3,7 @@ package testdispatch
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -26,6 +27,8 @@ const (
 	patience = time.Minute
 	// 届かないと分かっている間、次に試すまでの間
 	retryInterval = 15 * time.Second
+	// 1つの依頼を、別のMacで走らせている途中で接続が切れたとき、最初から走らせ直すのをやめる回数
+	maximumLosses = 3
 )
 
 func detached() *syscall.SysProcAttr { return &syscall.SysProcAttr{Setpgid: true} }
@@ -104,11 +107,45 @@ func (d *dispatcher) tryLocally(j *job, reason string) (bool, error) {
 		return true, err
 	}
 	if tree, err := j.snapshot.currentTree(); err == nil && tree != j.snapshot.tree {
+		if j.given {
+			// 頼まれたときの中身は、このMacではコンパイルできない。
+			return true, errors.New("error: コマンドを始めたあとに作業ツリーが変わったので、このMacでは続けられません。もう一度走らせてください")
+		}
 		fmt.Fprintln(d.stderr, "頼んだあとに作業ツリーが変わったので、今の中身で走らせます")
+	}
+	if err := j.forgetTestFiles(); err != nil {
+		return true, err
+	}
+	// remote-buildの中で呼ばれたときも、中のxcodebuildにこの枠を持ったまま次の枠を待たせず、今の中身を確かめた記録を付けさせる。
+	if _, _, err := leaveRoute(); err != nil {
+		return true, err
 	}
 	own := *d
 	own.slot = lock
-	return true, own.runLimited(j)
+	return true, own.runHere(j)
+}
+
+// runHere は、このMacの枠を取った依頼を走らせる。
+func (d *dispatcher) runHere(j *job) error {
+	if len(j.request.Products) == 0 {
+		return d.runLimited(j)
+	}
+	// 走らせている間に届いた、あとに頼んだビルドの結果は、終わってから置く。
+	unlock, err := d.lockProducts(j)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	started := time.Now()
+	if !j.given {
+		// 走らせるのは、頼まれたときの中身ではなく、今の中身。
+		j.requested = started
+	}
+	err = d.runLimited(j)
+	if dated := j.dateProducts(started, err == nil); err == nil {
+		err = dated
+	}
+	return err
 }
 
 // runLimited は、このMacの枠を取った依頼を、別のMacと同じ時間の上限を付けて走らせる。
@@ -193,14 +230,15 @@ func (d *dispatcher) testCoreLocally(j *job) error {
 	return tool.ExitCode(code)
 }
 
-// checkLocally は、make check、make test、make check-testを、このMacで走らせる。
-func (d *dispatcher) checkLocally(target string) error {
+// checkLocally は、make check、make test、make check-testを、このMacで走らせる。argumentsは、makeに足して渡すオプションと変数。
+func (d *dispatcher) checkLocally(target string, arguments ...string) error {
 	if target == "check" {
 		fmt.Println("make check を手元で走らせます")
 		return d.step("check", command("make", "--no-print-directory", "check-here"))
 	}
 	if target == "check-test" {
-		if err := d.step("build", command("make", "--no-print-directory", "build")); err != nil {
+		// 続くcheck-test-hereは、コンパイルキャッシュを使わない。ここで使うと、続きで全部コンパイルし直しになる。
+		if err := d.step("build", command("make", "--no-print-directory", "build", "COMPILATION_CACHE=NO")); err != nil {
 			return err
 		}
 	}
@@ -239,5 +277,5 @@ func (d *dispatcher) checkLocally(target string) error {
 		}
 	}
 	fmt.Printf("make %s を %s で走らせます\n", target, sim)
-	return d.step(target, command("make", "--no-print-directory", target+"-here", "SIM="+sim))
+	return d.step(target, command("make", append([]string{"--no-print-directory", target + "-here", "SIM=" + sim}, arguments...)...))
 }

@@ -1,11 +1,15 @@
 package checkstamp
 
 import (
+	"encoding/json"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"scia.tools/internal/remotejob"
 	"strings"
 	"testing"
+	"time"
 )
 
 var testRoot, testBin string
@@ -112,5 +116,99 @@ func TestTreeDoesNotChangeStaging(t *testing.T) {
 	}
 	if got := testGit(t, "show", tree+":untracked"); got != "new" {
 		t.Fatalf("untracked: %q", got)
+	}
+}
+
+// gitは、indexと同じ秒に変わったファイルだけを、更新日時と長さが同じでも中身まで見る。
+func TestTreeSeesAnEditInTheSameSecondAsTheIndex(t *testing.T) {
+	t.Chdir(t.TempDir())
+	testGit(t, "init", "-q")
+	// ファイルの状態が変わった時刻は、過去にできない。
+	testGit(t, "config", "core.trustctime", "false")
+	second := time.Now().Add(-time.Hour).Truncate(time.Second)
+	write := func(contents string) {
+		t.Helper()
+		if err := errors.Join(os.WriteFile("same length", []byte(contents), 0644), os.Chtimes("same length", second, second)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("old")
+	testGit(t, "add", ".")
+	if err := os.Chtimes(".git/index", second, second); err != nil {
+		t.Fatal(err)
+	}
+	write("new")
+	tree, err := Tree()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := testGit(t, "show", tree+":same length"); got != "new" {
+		t.Fatalf("tree has %q", got)
+	}
+}
+
+func TestTreeCompiledElsewhereIsTheOneThatWasSent(t *testing.T) {
+	t.Chdir(t.TempDir())
+	testGit(t, "init", "-q")
+	os.WriteFile("now", nil, 0644)
+	route := remotejob.Route{Directory: t.TempDir(), Contents: &remotejob.Contents{Tree: "sent"}}
+	expect := func(want string) {
+		t.Helper()
+		data, err := json.Marshal(route)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv(remotejob.RouteVariable, string(data))
+		if tree, err := Tree(); tree != want || err != nil {
+			t.Fatalf("%q %v, want %q", tree, err, want)
+		}
+	}
+	expect("sent")
+	if err := route.CompileHere(); err != nil {
+		t.Fatal(err)
+	}
+	testGit(t, "add", ".")
+	expect(testGit(t, "write-tree"))
+	route.Contents = nil
+	expect(testGit(t, "write-tree"))
+}
+
+// 走らせている間に、あとに頼んだビルドのアプリが届くと、どちらのアプリをテストしたのかは分からない。
+func TestTestsOfAnAppThatWasReplacedAreNotRecorded(t *testing.T) {
+	t.Chdir(t.TempDir())
+	testGit(t, "init", "-q")
+	requested := time.Now().Add(-time.Minute)
+	data, err := json.Marshal(remotejob.Route{Directory: t.TempDir(), Contents: &remotejob.Contents{Requested: requested, Tree: "sent"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(remotejob.RouteVariable, string(data))
+	const app = "DerivedData/Build/Products/Debug-iphonesimulator/Scia.app"
+	if err := os.MkdirAll(app, 0755); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		date     time.Time
+		recorded bool
+	}{{requested.Add(time.Second), false}, {requested, true}} {
+		if err := os.Chtimes(app, tc.date, tc.date); err != nil {
+			t.Fatal(err)
+		}
+		err := Run([]string{"record", "test", "sent", "DerivedData"})
+		if recorded := exists(".git/scia-check/test/sent"); recorded != tc.recorded || (err == nil) != tc.recorded {
+			t.Errorf("app of %v: recorded %v, %v", tc.date.Sub(requested), recorded, err)
+		}
+	}
+}
+
+// 入口は共有の.gitに1つだけあり、前のcommitをcheckoutした作業ツリーのツールにも、同じものを渡す。前のツールは、treeをいちばん上から読む。
+func TestRouteIsReadByToolsOfEarlierCommits(t *testing.T) {
+	data, err := json.Marshal(remotejob.Route{Contents: &remotejob.Contents{Tree: "sent"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var earlier struct{ Tree string }
+	if err := json.Unmarshal(data, &earlier); err != nil || earlier.Tree != "sent" {
+		t.Fatalf("%s: %v", data, err)
 	}
 }

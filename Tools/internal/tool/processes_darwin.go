@@ -47,6 +47,24 @@ func children(pid int) []int {
 	return pids
 }
 
+// Orphans は、このプロセスと同じセッションで動いていて、起動した側が先に終わったものを返す。別のMacのworkerは、接続ごとに別のセッションで走るので、ほかの回のものは含まない。
+func Orphans() []Process {
+	session, err := syscall.Getsid(0)
+	if err != nil {
+		return nil
+	}
+	var found []Process
+	for _, pid := range children(1) {
+		if other, err := syscall.Getsid(pid); err != nil || other != session {
+			continue
+		}
+		if p, ok := FindProcess(pid); ok {
+			found = append(found, p)
+		}
+	}
+	return found
+}
+
 // FindProcess は、動いているプロセスを返す。終わったものと、親が終わりを受け取っていないだけのものは返さない。
 func FindProcess(pid int) (Process, bool) {
 	buffer := make([]byte, bsdInfoSize)

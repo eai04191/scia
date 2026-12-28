@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"scia.tools/internal/simdevices"
 	"scia.tools/internal/tool"
+	"strings"
 	"syscall"
 	"time"
 )
@@ -34,9 +35,7 @@ type Control interface {
 type Simctl struct{ Ctx context.Context }
 
 func (s Simctl) Lookup(name string) (simdevices.Device, error) {
-	ctx, cancel := context.WithTimeout(s.Ctx, 30*time.Second)
-	defer cancel()
-	data, err := exec.CommandContext(ctx, "xcrun", "simctl", "list", "devices", "-j").Output()
+	data, err := s.output("list", "devices", "-j")
 	if err != nil {
 		return simdevices.Device{}, err
 	}
@@ -50,6 +49,23 @@ func (s Simctl) Lookup(name string) (simdevices.Device, error) {
 		}
 	}
 	return simdevices.Device{}, fmt.Errorf("端末が見つかりません: %s", name)
+}
+
+// Data は、端末に入っているアプリのデータの場所を返す。
+func (s Simctl) Data(name, app string) (string, error) {
+	data, err := s.output("get_app_container", name, app, "data")
+	return strings.TrimSpace(string(data)), err
+}
+
+// output は、simctlを走らせて出力を返す。CoreSimulatorが応答しないと、simctlは終わらない。
+func (s Simctl) output(args ...string) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(s.Ctx, 30*time.Second)
+	defer cancel()
+	data, err := exec.CommandContext(ctx, "xcrun", append([]string{"simctl"}, args...)...).Output()
+	if ctx.Err() != nil {
+		return nil, fmt.Errorf("simctl %sが終わりません: %w", args[0], context.Cause(ctx))
+	}
+	return data, err
 }
 func (s Simctl) Shutdown(name string) error {
 	ctx, cancel := context.WithTimeout(s.Ctx, 40*time.Second)

@@ -7,7 +7,7 @@ SciaはストリーミングAPIでタイムラインが流れるiOS向けMastodo
 - worktreeでの作業はagentに任されている。ユーザーに戻るのは、ユーザーが判断しないと先へ進めないときと、依頼を終えたときだけにする。グローバル指示の「答えるだけにして着手の同意を待つ」は、このリポジトリのworktree作業には当てはめない
 - `project.yml`がXcodeGenの正（`Scia.xcodeproj`と`App/Info.plist`は生成物）。`Packages/SciaCore`はUI非依存ロジック、`App/Sources`は描画の薄い層
 - `make lint`（SwiftLint + SciaLint + 造語/読点検査）、`make test-tools`（Goツールテスト）、`make build`、`make test`、`make check`、`make strings`（文言変更後にString Catalog更新）
-- agentのシェルでは、ビルドとテストは別のMacで走る（docs/test-dispatch.md）。`make`はそのまま打ち、`swift build`や`swift test`は`Tools/run test-dispatch remote -- <コマンド>`で頼む。SciaCoreのテストだけなら`Tools/run test-dispatch remote test-core --filter <正規表現>`（`--filter`は`swift test`と同じ。省くと全部）。アプリをビルドするターゲット（`make build`、`make strings`、`make warnings`、`SIM`か`ONLY`を付けた`make test`など）だけは、まだ打ったMacで走る。コンパイルできるかを見るだけなら、`Tools/run test-dispatch remote -- make build`で頼む
+- agentのシェルではSwiftとXcodeのビルドとテストは別のMacで走る（docs/test-dispatch.md）。`make`はそのまま打つ。`swift build`、`swift test`、`xcodebuild`は止まり、代わりに打つコマンド（`Tools/run test-dispatch remote -- <コマンド>`など）が出る。SciaCoreのテストだけなら`Tools/run test-dispatch remote test-core --filter <正規表現>`（`--filter`は`swift test`と同じ。省くと全部）。ビルドしたアプリは`DerivedData/Build/Products`の、いつもと同じ場所に届く
 - `README.md`・`FEATURES.md`・`PRIVACY.md`・`docs/server-compatibility.md`は人間向け文書（`README.md`/`FEATURES.md`は人の承認が必要）
 - docs・コメント・commit messageに書く理由は、ユーザーが示したもの・コードや実動で確かめた事実・技術的制約に限る。agentが推測した理由（ユーザーの使い方の見込み等）は書かない
 - 引き継ぎメモは元checkoutの`.handoff/`に置き、worktree内には置かず作業後に消す。言い方を指摘されたら`Tools/coined-words.json`へ足す

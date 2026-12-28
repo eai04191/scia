@@ -1,14 +1,15 @@
 package buildsteps
 
 import (
+	"context"
 	"crypto/sha256"
 	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
+	"scia.tools/internal/checkstamp"
+	"scia.tools/internal/remotejob"
 	"scia.tools/internal/sim"
 	"scia.tools/internal/tool"
-	"sort"
 	"strings"
 )
 
@@ -42,11 +43,40 @@ func KeepCheckedApp(args []string) error {
 		return fmt.Errorf("使い方: Tools/run keep-checked-app <tree> <DerivedData>")
 	}
 	tree, derived := args[0], args[1]
-	app := filepath.Join(derived, "Build/Products/Debug-iphonesimulator/Scia.app")
+	app := remotejob.BuiltApp(derived)
 	if info, err := os.Stat(app); err != nil || !info.IsDir() {
 		return fmt.Errorf("error: %s がありません", app)
 	}
 	checked := filepath.Join(derived, "checked")
+	route, _, err := remotejob.CurrentRoute()
+	if err != nil {
+		return err
+	}
+	if route.Contents == nil {
+		return keepApp(tree, app, checked)
+	}
+	lock, err := remotejob.LockProducts(context.Background(), derived, os.Stderr)
+	if err != nil {
+		return err
+	}
+	defer lock.Close()
+	if !route.HasApp(derived) {
+		fmt.Printf("%sはあとに頼んだビルドのアプリに替わっているので、確かめた中身のアプリとしては置きません\n", app)
+		return nil
+	}
+	requested := route.Contents.Requested
+	if info, err := os.Stat(checked); err == nil && info.ModTime().After(requested) {
+		fmt.Printf("%sにはあとに頼んだ検証のアプリがあるので、置き換えません\n", checked)
+		return nil
+	}
+	if err := keepApp(tree, app, checked); err != nil {
+		return err
+	}
+	return os.Chtimes(checked, requested, requested)
+}
+
+// keepApp は、treeを確かめたアプリをcheckedに置く。
+func keepApp(tree, app, checked string) error {
 	if err := os.RemoveAll(checked); err != nil {
 		return err
 	}
@@ -66,31 +96,15 @@ func KeepCheckedApp(args []string) error {
 	fmt.Printf("確かめた中身のアプリは%sに置きました\n", filepath.Join(absolute, "Scia.app"))
 	return nil
 }
-func ContentHash(paths []string) (string, error) {
-	var files []string
-	for _, path := range paths {
-		if err := filepath.WalkDir(path, func(path string, e fs.DirEntry, err error) error {
-			if err != nil {
-				return err
-			}
-			if e.Type().IsRegular() {
-				files = append(files, path)
-			}
-			return nil
-		}); err != nil {
-			return "", err
-		}
+
+// contentHash は、確かめている中身のうち、pathsの下のファイルのハッシュを返す。
+func contentHash(paths ...string) (string, error) {
+	tree, err := checkstamp.Tree()
+	if err != nil {
+		return "", err
 	}
-	sort.Strings(files)
-	hash := sha256.New()
-	for _, path := range files {
-		data, err := os.ReadFile(path)
-		if err != nil {
-			return "", err
-		}
-		fmt.Fprintf(hash, "%x  %s\n", sha256.Sum256(data), path)
-	}
-	return fmt.Sprintf("%x", hash.Sum(nil)), nil
+	listing, err := git(append([]string{"ls-tree", "-r", tree, "--"}, paths...)...)
+	return fmt.Sprintf("%x", sha256.Sum256([]byte(listing))), err
 }
 func SystemUICheck(args []string) error {
 	if len(args) < 2 {
@@ -111,7 +125,7 @@ func SystemUICheck(args []string) error {
 	if err != nil {
 		return err
 	}
-	hash, err := ContentHash([]string{"App/Sources/Navigation/ContextMenuPositioner.swift", "App/Sources/Navigation/TabArrangement.swift", "AppSystemUITests", "Tools/run", "Tools/internal/buildsteps"})
+	hash, err := contentHash("App/Sources/Navigation/ContextMenuPositioner.swift", "App/Sources/Navigation/TabArrangement.swift", "AppSystemUITests", "Tools/run", "Tools/internal/buildsteps")
 	if err != nil {
 		return err
 	}

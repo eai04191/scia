@@ -51,7 +51,10 @@ func binaries(common, started string) (string, error) {
 	cmd := exec.Command("swift", "build", "--package-path", "Tools/SciaLint", "-c", "release", "--quiet")
 	cmd.Stdout = os.Stderr
 	cmd.Stderr = os.Stderr
-	if err := tool.Wait(cmd); err != nil {
+	err = tool.Wait(cmd)
+	// 並べて走らせるSciaLintのテストを待つとき、swiftは待っていることを改行なしで出す。続けて出す違反の場所が、その行の途中から始まってしまう。
+	fmt.Fprintln(os.Stderr)
+	if err != nil {
 		return "", err
 	}
 	current, err := key()

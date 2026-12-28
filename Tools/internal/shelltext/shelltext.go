@@ -1,8 +1,9 @@
-// Package shelltext は、シェルに渡す文面から、起動されるコマンドを読み取る。文面を展開はしないので、変数や$(…)の結果で決まる名前は、書かれたとおりに返す。
+// Package shelltext は、シェルに渡す文面から、起動されるコマンドを読み取る。変数は、その文面の中で値を決めているものと、HOMEなどだけを当てはめる。ほかの変数や$(…)の結果で決まるものは、書かれたとおりに返す。
 package shelltext
 
 import (
 	"bytes"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -15,6 +16,8 @@ import (
 type Command struct {
 	// 名前と引数。引用符は外してある
 	Words []string
+	// 変数を当てはめる前のWords
+	Written []string
 	// 前に付いた環境変数の設定
 	Environment []string
 	// 走らせる場所。文面にあるcdのあとなら、その行き先
@@ -30,14 +33,14 @@ func (c Command) Name() string { return filepath.Base(c.Words[0]) }
 
 // Commands は、textをdirectoryで走らせたときに起動されるコマンドを、書かれた順に返す。sh -cやevalの文面と、$(…)と、シェルに渡すヒアドキュメントの中も読む。
 func Commands(text, directory string) []Command {
-	r := &reader{directory: directory}
+	r := newReader(directory, false)
 	r.read(text)
 	return r.commands
 }
 
 // CommandsWithScripts は、Commandsに加えて、走らせるシェルスクリプトのファイルの中も読む。
 func CommandsWithScripts(text, directory string) []Command {
-	r := &reader{directory: directory, scripts: true}
+	r := newReader(directory, true)
 	r.read(text)
 	return r.commands
 }
@@ -52,7 +55,15 @@ type reader struct {
 	script    string
 	ownPath   bool
 	depth     int
-	commands  []Command
+	// 文面の中で決まった変数の値
+	variables map[string]string
+	// 文面の中で書き出したファイルの中身
+	written  map[string]string
+	commands []Command
+}
+
+func newReader(directory string, scripts bool) *reader {
+	return &reader{directory: directory, scripts: scripts, variables: map[string]string{}, written: map[string]string{}}
 }
 
 func (r *reader) read(text string) {
@@ -80,6 +91,11 @@ type simple struct {
 	// 標準入力に渡す文面と、ファイル
 	input     []string
 	inputFile string
+	// 標準出力を書くファイル
+	output  string
+	appends bool
+	// 次のリダイレクトに付いた、ファイル記述子の番号
+	descriptor string
 }
 
 type scanner struct {
@@ -104,15 +120,12 @@ func (s *scanner) starts(prefix string) bool {
 
 // list は、区切りで分かれたコマンドの並びを、endまで読む。
 func (s *scanner) list(end rune) {
-	outer, directory, ownPath := s.end, s.reader.directory, s.reader.ownPath
+	outer, restore := s.end, func() {}
 	s.end = end
-	defer func() {
-		s.end = outer
-		if end != 0 {
-			// 別のプロセスで走るので、中のcdとPATHの変更は外には効かない。
-			s.reader.directory, s.reader.ownPath = directory, ownPath
-		}
-	}()
+	if end != 0 {
+		restore = s.reader.isolate()
+	}
+	defer func() { s.end = outer; restore() }()
 	current := &simple{}
 	var finished []*simple
 	report := func() {
@@ -173,16 +186,21 @@ func (s *scanner) list(end rune) {
 			start := s.at
 			word := s.word()
 			if next := s.peek(0); (next == '<' || next == '>') && isNumber(word) && s.at-start == len(word) {
-				// リダイレクトするファイル記述子の番号
+				current.descriptor = word
 				continue
 			}
-			current.words = append(current.words, word)
-			if s.peek(0) == '(' && strings.HasSuffix(word, "=") && len(current.words) == 1 {
+			if s.peek(0) == '(' && strings.HasSuffix(word, "=") && len(current.words) == 0 {
 				s.array()
+				word += arrayValue
 			}
+			current.words = append(current.words, word)
 		}
 	}
 }
+
+// 配列の値の代わりに置くもの。中身は読まない
+const arrayValue = "("
+
 func isNumber(word string) bool {
 	return word != "" && strings.Trim(word, "0123456789") == ""
 }
@@ -206,6 +224,8 @@ func (s *scanner) array() {
 
 // redirect は、リダイレクトを読む。行き先のファイルは、コマンドの引数にしない。
 func (s *scanner) redirect(command *simple) {
+	descriptor := command.descriptor
+	command.descriptor = ""
 	switch {
 	case s.starts("<<<"):
 		s.at += 3
@@ -228,13 +248,17 @@ func (s *scanner) redirect(command *simple) {
 		// 読み書きするファイルのパスに置き換わる。
 		command.words = append(command.words, "/dev/fd")
 	default:
-		input := s.peek(0) == '<'
+		start := s.at
 		for s.at < len(s.text) && strings.ContainsRune("<>&|", s.peek(0)) {
 			s.at++
 		}
+		operator := string(s.text[start:s.at])
 		s.spaces()
-		if target := s.word(); input {
+		switch target := s.word(); {
+		case operator[0] == '<':
 			command.inputFile = target
+		case descriptor == "" || descriptor == "1":
+			command.output, command.appends = target, strings.Contains(operator, ">>")
 		}
 	}
 }
@@ -368,10 +392,12 @@ type wrapper struct {
 	operands int
 	// 付けると環境を引き継がなくなる、1文字のオプション。*なら、付けなくても引き継がない
 	clears string
+	// 付けると、走らせずに場所などを答える、1文字のオプション
+	asks string
 }
 
 var wrappers = map[string]wrapper{
-	"env": {valued: "uSPC", clears: "i"}, "sudo": {valued: "ugpCrtThRDU", clears: "*"}, "doas": {valued: "uC", clears: "*"}, "nohup": {}, "command": {}, "exec": {valued: "a"}, "builtin": {}, "noglob": {}, "nocorrect": {},
+	"env": {valued: "uSPC", clears: "i"}, "sudo": {valued: "ugpCrtThRDU", clears: "*"}, "doas": {valued: "uC", clears: "*"}, "nohup": {}, "command": {asks: "vV"}, "exec": {valued: "a"}, "builtin": {}, "noglob": {}, "nocorrect": {},
 	"xargs": {valued: "ILnPsEJRSd"}, "caffeinate": {valued: "tw"}, "nice": {valued: "n"}, "time": {valued: "fo"}, "gtime": {valued: "fo"}, "timeout": {valued: "sk", operands: 1}, "gtimeout": {valued: "sk", operands: 1},
 	"stdbuf": {valued: "ioe"}, "gstdbuf": {valued: "ioe"}, "arch": {valued: "de"}, "setsid": {}, "taskpolicy": {valued: "cdgltsp"},
 }
@@ -385,6 +411,9 @@ func (w wrapper) skip(args []string) ([]string, bool) {
 		if option == "--" {
 			break
 		}
+		if strings.ContainsAny(option, w.asks) {
+			return nil, clears
+		}
 		if w.clears != "" && (option == "-" || option == "--ignore-environment" || (option[1] != '-' && strings.Contains(option, w.clears))) {
 			clears = true
 		}
@@ -395,13 +424,83 @@ func (w wrapper) skip(args []string) ([]string, bool) {
 	return args[min(len(args), w.operands):], clears
 }
 
+// isolate は、別のプロセスで走る文面を読む前に呼ぶ。中のcdと、変数とPATHの変更は、外には効かないので、返す関数でもとに戻す。
+func (r *reader) isolate() func() {
+	directory, ownPath, variables := r.directory, r.ownPath, r.variables
+	r.variables = maps.Clone(variables)
+	return func() { r.directory, r.ownPath, r.variables = directory, ownPath, variables }
+}
+
+// 変数の参照。$名前、${名前}、${名前:-値}の形
+var reference = regexp.MustCompile(`\$(?:([A-Za-z_][A-Za-z0-9_]*)|\{([A-Za-z_][A-Za-z0-9_]*)(?::?-([^}]*))?\})`)
+
+// 当てはめた値の長さの上限。A=$A$Aのような文を繰り返すと、際限なく長くなる
+const maximumValue = 1 << 14
+
+// expand は、値の分かる変数を当てはめる。値の中の参照は、代入のときに当てはめてあるので見ない。
+func (r *reader) expand(word string) string {
+	if !strings.Contains(word, "$") {
+		return word
+	}
+	return reference.ReplaceAllStringFunc(word, func(written string) string {
+		parts := reference.FindStringSubmatch(written)
+		name := parts[1] + parts[2]
+		if value, found := r.variables[name]; found {
+			return value
+		}
+		switch {
+		case name == "PWD" && r.directory != "":
+			return r.directory
+		case name == "HOME" || name == "TMPDIR":
+			return os.Getenv(name)
+		case parts[3] != "":
+			return parts[3]
+		}
+		return written
+	})
+}
+
+// コマンドの場所を調べる$(xcrun --find <名前>)
+var toolPath = regexp.MustCompile(`^\$\(\s*xcrun\s+(?:--?sdk\s+\S+\s+)?--?f(?:ind)?\s+([a-z-]+)\s*\)$`)
+
+// value は、変数の値になる文字列に、変数を当てはめる。
+func (r *reader) value(word string) string {
+	if found := toolPath.FindStringSubmatch(word); found != nil {
+		return "/usr/bin/" + found[1]
+	}
+	return r.expand(word)
+}
+
+// program は、コマンドの名前に、変数を当てはめる。値に空白があれば、bashとshはそこで区切る。
+func (r *reader) program(word string) []string {
+	if value := r.value(word); value != word {
+		return strings.Fields(value)
+	}
+	return []string{word}
+}
+
+// assign は、名前=値の形の設定を記録する。
+func (r *reader) assign(setting string) {
+	name, value, _ := strings.Cut(setting, "=")
+	name, appends := strings.CutSuffix(name, "+")
+	value = r.value(value)
+	if appends {
+		value = r.variables[name] + value
+	}
+	if value == arrayValue || len(value) > maximumValue {
+		delete(r.variables, name)
+		return
+	}
+	r.variables[name] = value
+}
+
 // changesPath は、変数の設定が、PATHで先に見つかるビルドのコマンドを変えうるかを返す。
 func (r *reader) changesPath(variable string) bool {
 	value, found := strings.CutPrefix(variable, "PATH=")
 	if !found {
 		return false
 	}
-	for _, dir := range strings.Split(value, ":") {
+	for _, dir := range strings.Split(r.expand(value), ":") {
 		if dir == "$PATH" || dir == "${PATH}" {
 			return false
 		}
@@ -414,12 +513,25 @@ func (r *reader) changesPath(variable string) bool {
 	return true
 }
 
-// add は、読み終えたコマンドを、前に付いたものを外して集める。シェルに渡す文面とスクリプトは、その中を読む。
+// add は、読み終えたコマンドを集める。
 func (r *reader) add(command *simple) {
 	// 前に付けた変数は、そのコマンドだけに効く。変数の設定だけの文とexportは、あとのコマンドにも効く。
-	words, after := command.words, r.ownPath
-	defer func() { r.ownPath = after }()
-	var environment []string
+	after := r.ownPath
+	words, written, environment := r.strip(command.words)
+	switch {
+	case len(words) > 0:
+		after = r.start(Command{Words: words, Written: written, Environment: environment, Directory: r.directory, Script: r.script, OwnPath: r.ownPath}, command, after)
+	case len(environment) == len(command.words):
+		after = r.ownPath
+		for _, setting := range environment {
+			r.assign(setting)
+		}
+	}
+	r.ownPath = after
+}
+
+// strip は、コマンドの前に付いたものを外し、変数を当てはめる。writtenは、当てはめる前の形。
+func (r *reader) strip(words []string) (expanded, written, environment []string) {
 	for len(words) > 0 {
 		wrapper, wrapped := wrappers[filepath.Base(words[0])]
 		switch {
@@ -433,37 +545,100 @@ func (r *reader) add(command *simple) {
 			var clears bool
 			words, clears = wrapper.skip(words[1:])
 			r.ownPath = r.ownPath || clears
+		case filepath.Base(words[0]) == "perl" && len(words) > 2 && words[1] == "-e" && strings.Contains(words[2], "exec @ARGV"):
+			// macOSにはtimeoutがないので、perl -e 'alarm 60; exec @ARGV'のあとにコマンドを書いて、時間を区切ることがある。
+			words = words[min(len(words), 3+strings.Count(words[2], "shift")):]
+		case written == nil:
+			// 当てはめた名前が、コマンドの前に付くものから始まることがある。
+			written, words = words, r.program(words[0])
+			for _, word := range written[1:] {
+				words = append(words, r.expand(word))
+			}
 		default:
-			goto found
+			return words, written, environment
 		}
 	}
-	if len(environment) == len(command.words) {
-		after = r.ownPath
-	}
-	return
-found:
-	name := filepath.Base(words[0])
-	if name == "export" {
-		after = after || slices.ContainsFunc(words[1:], r.changesPath)
-	}
-	switch {
-	case name == "cd" && len(words) > 1:
-		r.directory = r.path(words[len(words)-1])
-	case name == "eval":
-		r.read(strings.Join(words[1:], " "))
-	case slices.Contains(shells, name):
-		r.shell(words[1:], command)
-	case (name == "source" || name == ".") && len(words) > 1:
-		r.file(words[1])
-	default:
-		r.commands = append(r.commands, Command{Words: words, Environment: environment, Directory: r.directory, Script: r.script, OwnPath: r.ownPath})
-		if strings.Contains(words[0], "/") {
-			r.file(words[0])
-		}
-	}
+	return nil, nil, environment
 }
 
-// shell は、シェルが読む文面を読む。
+// 引数で変数を設定するコマンド
+var declarations = []string{"export", "local", "declare", "typeset", "readonly"}
+
+// start は、コマンドを集める。シェルに渡す文面とスクリプトは、その中を読む。このあとのコマンドのOwnPathを返す。afterは、このコマンドを走らせる前の値。
+func (r *reader) start(c Command, command *simple, after bool) bool {
+	name, args := c.Name(), c.Words[1:]
+	r.writes(c, command)
+	switch {
+	case name == "cd" && len(args) > 0:
+		r.directory = r.path(args[len(args)-1])
+		return after
+	case name == "eval":
+		r.read(strings.Join(c.Written[1:], " "))
+		return r.ownPath
+	case (name == "source" || name == ".") && len(args) > 0:
+		r.file(args[0], false)
+		return r.ownPath
+	case slices.Contains(declarations, name):
+		after = after || slices.ContainsFunc(args, r.changesPath)
+		for _, setting := range c.Written[1:] {
+			if assignment.MatchString(setting) {
+				r.assign(setting)
+			}
+		}
+	}
+	shell := slices.Contains(shells, name)
+	if !shell {
+		r.commands = append(r.commands, c)
+	}
+	restore := r.isolate()
+	for _, setting := range c.Environment {
+		r.assign(setting)
+	}
+	if shell {
+		r.shell(args, command)
+	} else if strings.Contains(c.Words[0], "/") {
+		r.file(c.Words[0], true)
+	}
+	restore()
+	return after
+}
+
+// writes は、catとteeがヒアドキュメントから書き出すファイルの中身を記録する。書き出してすぐに走らせるスクリプトは、文面を調べるときにはまだない。
+func (r *reader) writes(c Command, command *simple) {
+	path, appends := r.expand(command.output), command.appends
+	if args := c.Words[1:]; c.Name() == "tee" && len(args) > 0 {
+		path, appends = args[len(args)-1], slices.Contains(args, "-a")
+	} else if c.Name() != "cat" {
+		return
+	}
+	if path == "" || len(command.input) == 0 {
+		return
+	}
+	path = r.path(path)
+	text := command.input[len(command.input)-1] + "\n"
+	if appends {
+		text = r.content(path) + text
+	}
+	r.written[path] = text
+}
+
+// content は、文面の中で書き出したか、もともとあるファイルの中身を返す。
+func (r *reader) content(path string) string {
+	if text, found := r.written[path]; found || !r.scripts {
+		return text
+	}
+	info, err := os.Stat(path)
+	if err != nil || !info.Mode().IsRegular() || info.Size() > 1<<20 {
+		return ""
+	}
+	data, err := os.ReadFile(path)
+	if err != nil || bytes.IndexByte(data, 0) >= 0 {
+		return ""
+	}
+	return string(data)
+}
+
+// shell は、シェルが読む文面を読む。argsは、シェルに渡した引数。
 func (r *reader) shell(args []string, command *simple) {
 	text, reads := false, false
 	for len(args) > 0 && len(args[0]) > 1 && strings.ContainsAny(args[0][:1], "-+") {
@@ -476,33 +651,31 @@ func (r *reader) shell(args []string, command *simple) {
 			r.ownPath = r.ownPath || option == "--login"
 			continue
 		}
+		name := ""
+		if strings.HasSuffix(option, "o") && len(args) > 0 {
+			name, args = args[0], args[1:]
+		}
+		if option[0] == '-' && (strings.Contains(option, "n") || name == "noexec") {
+			// 構文を調べるだけで、走らせない。
+			return
+		}
 		r.ownPath = r.ownPath || strings.Contains(option, "l")
 		text = text || strings.Contains(option, "c")
 		reads = reads || strings.Contains(option, "s")
-		if strings.HasSuffix(option, "o") && len(args) > 0 {
-			args = args[1:]
-		}
 	}
 	switch {
 	case text && len(args) > 0:
-		r.nested(func() { r.read(args[0]) })
+		r.read(args[0])
 	case len(args) > 0 && !reads:
-		r.file(args[0])
+		r.file(args[0], false)
 	default:
 		for _, input := range command.input {
-			r.nested(func() { r.read(input) })
+			r.read(input)
 		}
 		if command.inputFile != "" {
-			r.file(command.inputFile)
+			r.file(r.expand(command.inputFile), false)
 		}
 	}
-}
-
-// nested は、別のプロセスで走る文面を読む。中のcdとPATHの変更は、外には効かない。
-func (r *reader) nested(read func()) {
-	directory, ownPath := r.directory, r.ownPath
-	read()
-	r.directory, r.ownPath = directory, ownPath
 }
 func (r *reader) path(path string) string {
 	if path == "~" || strings.HasPrefix(path, "~/") {
@@ -518,27 +691,23 @@ func (r *reader) path(path string) string {
 	return filepath.Join(r.directory, path)
 }
 
-var shebang = regexp.MustCompile(`^#!.*\b(ba|z|da|k)?sh\b`)
+// 1行目が指すシェルと、そのシェルをログインシェルにするオプション
+var shebang = regexp.MustCompile(`^#!.*\b(?:ba|z|da|k)?sh\b(?:.*\s(-\w*l|--login)\b)?`)
 
-// file は、シェルスクリプトのファイルの中を読む。
-func (r *reader) file(path string) {
+// file は、シェルスクリプトのファイルの中を読む。executedは、1行目が指すシェルで走らせるか。
+func (r *reader) file(path string, executed bool) {
 	if !r.scripts {
 		return
 	}
 	path = r.path(path)
-	info, err := os.Stat(path)
-	if err != nil || !info.Mode().IsRegular() || info.Size() > 1<<20 {
-		return
-	}
-	data, err := os.ReadFile(path)
-	if err != nil || bytes.IndexByte(data, 0) >= 0 {
-		return
-	}
-	if !shebang.Match(data) && !slices.Contains([]string{".sh", ".zsh", ".bash", ""}, filepath.Ext(path)) {
+	text := r.content(path)
+	first := shebang.FindStringSubmatch(text)
+	if first == nil && !slices.Contains([]string{".sh", ".zsh", ".bash", ""}, filepath.Ext(path)) {
 		return
 	}
 	outer := r.script
 	r.script = path
-	r.nested(func() { r.read(string(data)) })
+	r.ownPath = r.ownPath || (executed && first != nil && first[1] != "")
+	r.read(text)
 	r.script = outer
 }

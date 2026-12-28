@@ -8,9 +8,10 @@
 // デバッグ情報のソースのパスも置き換えたまま残るので、lldbはTools/run lldbで起動して戻す。
 // 置き場所は、人ごとのConfig/CacheLocal.xcconfigに`COMPILATION_CACHE_CAS_PATH = <フォルダー>`で書く。なければXcodeの既定（~/Library/Developer/Xcode/DerivedData/CompilationCache.noindex）に置く。
 // Config/Local.xcconfigには書かない。Local.xcconfigはXcodeで開いたときのビルドやReleaseのビルドも読み、キャッシュを使わないビルドでも置き場所のフォルダーを作ろうとするため、外付けのディスクを外していると、それらのビルドも止まる。
+// キャッシュから戻したコンパイルは、インデックス（Index.noindex）を書き直さない。インデックスを読む検査の前のビルドでは、MakefileのCOMPILATION_CACHEからSCIA_COMPILATION_CACHE=NOを渡して、キャッシュを使わない。
 // 大きさは、指定しなければディスクの空きの50%までで、超えるとXcodeが古いものから消す。
 // 置き場所のボリュームがつながっていなければ、ビルドの初めのValidateCASで失敗する。
-COMPILATION_CACHE_ENABLE_CACHING[config=Debug] = YES
+COMPILATION_CACHE_ENABLE_CACHING[config=Debug] = $(SCIA_COMPILATION_CACHE:default=YES)
 SWIFT_ENABLE_PREFIX_MAPPING[config=Debug] = YES
 CLANG_ENABLE_PREFIX_MAPPING[config=Debug] = YES
 SWIFT_ENABLE_PROJECT_PREFIX_MAPPING[config=Debug] = YES

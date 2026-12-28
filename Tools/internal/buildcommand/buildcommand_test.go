@@ -28,13 +28,14 @@ func TestCompiles(t *testing.T) {
 		"swift package plugin --list":                                                    false,
 		"swift package generate-documentation":                                           true,
 
-		"swiftc one.swift -o one":           false,
-		"swiftc one.swift two.swift":        true,
-		"swiftc -typecheck Sources/*.swift": true,
-		"swiftc @arguments":                 true,
-		"swiftc -version":                   false,
-		"swiftc one.swift -o strange.swift": false,
-		"swift-frontend -c a.swift b.swift": true,
+		"swiftc one.swift -o one":            false,
+		"swiftc one.swift two.swift":         true,
+		"swiftc @arguments":                  true,
+		"swiftc -version":                    false,
+		"swiftc one.swift -o strange.swift":  false,
+		"swift-frontend -c a.swift b.swift":  true,
+		"swift -frontend -c a.swift":         false,
+		"swift -frontend -c a.swift b.swift": true,
 
 		"xcodebuild":                                                   true,
 		"xcodebuild -scheme Scia build":                                true,
@@ -70,5 +71,30 @@ func TestCompiles(t *testing.T) {
 		if got := Compiles(Resolve(words[0], words[1:])); got != want {
 			t.Errorf("%s: %v, want %v", command, got, want)
 		}
+	}
+}
+
+func TestMayCompile(t *testing.T) {
+	for _, tc := range []struct {
+		args []string
+		want bool
+	}{
+		{[]string{"a.swift"}, false},
+		{[]string{"a.swift", "b.swift"}, true},
+		{[]string{"a.swift b.swift"}, true},
+		{[]string{"-typecheck", "Sources/*.swift"}, true},
+		{[]string{"{a,b}.swift"}, true},
+		{[]string{"$@"}, true},
+		{[]string{"${files[@]}"}, true},
+		{[]string{"$(find . -name '*.swift')"}, true},
+		{[]string{"$(find $(pwd) -name '*.swift')"}, true},
+		{[]string{"-sdk", "$(xcrun --show-sdk-path)", "$(pwd)/a.swift", "$X"}, false},
+	} {
+		if got := MayCompile("swiftc", tc.args); got != tc.want {
+			t.Errorf("%q: %v", tc.args, got)
+		}
+	}
+	if !MayCompile("swift", []string{"build"}) || MayCompile("swift", []string{"--version"}) {
+		t.Error("swift")
 	}
 }

@@ -3,13 +3,13 @@ package testdispatch
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"scia.tools/internal/remotejob"
 	"scia.tools/internal/tool"
 	"slices"
@@ -190,6 +190,65 @@ func TestRequestFromOutsideGitSendsTheGivenRoot(t *testing.T) {
 	}
 }
 
+func TestRootThatCannotBeSentIsRefusedBeforeItIsWritten(t *testing.T) {
+	f := newFixture(t)
+	f.write("DerivedData/large/file", "")
+	if err := os.Truncate(filepath.Join(f.root, "DerivedData/large/file"), packLimit+1); err != nil {
+		t.Fatal(err)
+	}
+	f.write("DerivedData/package/Package.swift", "")
+	for _, tc := range []struct{ dir, root, want string }{
+		{"DerivedData/large", ".", "500MBを超えています"},
+		{"DerivedData/large", "/", "送る範囲が広すぎます"},
+		{"DerivedData/package", "", "--root <フォルダー>を渡してください"},
+	} {
+		args := []string{"remote", "--", "true"}
+		if tc.root != "" {
+			args = []string{"remote", "--root", tc.root, "--", "true"}
+		}
+		if r := f.run(tc.dir, args...); r.code == 0 || !strings.Contains(r.stderr.String(), tc.want) {
+			t.Errorf("%+v: exit %d: %s", tc, r.code, r.stderr.String())
+		}
+	}
+	f.expect(f.run("DerivedData/package", "remote", "--root", ".", "--", "cat", "Package.swift"), 0)
+}
+
+func TestChangesUnderAFolderOfAnotherRepositoryComeBack(t *testing.T) {
+	f := newFixture(t)
+	r := f.run("Packages/SciaCore", "remote", "--root", ".", "--", "sh", "-c", "echo remote > Sources/a.txt; echo made > made.txt")
+	f.expect(r, 0)
+	if status := f.git("status", "--porcelain"); status != "M Packages/SciaCore/Sources/a.txt\n?? Packages/SciaCore/made.txt" {
+		t.Fatalf("status: %q\n%s", status, r.stderr.String())
+	}
+}
+
+func TestBuiltProgramIsReceivedFromTheFolderOfThePackage(t *testing.T) {
+	f := newFixture(t)
+	f.set("swift", "mkdir -p .build/out/Release; echo built > .build/out/Release/tool; ln -sfn out/Release .build/release")
+	build := []string{"--", "swift", "build", "--package-path", "Packages/SciaCore", "-c", "release"}
+	for output, file := range map[string]string{".build/release/tool": ".build/release/tool", ".build/release": ".build/release/tool"} {
+		// 手元に前のビルドが残っている。
+		f.write("Packages/SciaCore/.build/out/Release/tool", "earlier\n")
+		_ = os.RemoveAll(filepath.Join(f.root, "Packages/SciaCore/.build/release"))
+		if err := os.Symlink("out/Release", filepath.Join(f.root, "Packages/SciaCore/.build/release")); err != nil {
+			t.Fatal(err)
+		}
+		r := f.run("", append([]string{"remote", "--output", "Packages/SciaCore/" + output}, build...)...)
+		f.expect(r, 0)
+		if data, err := os.ReadFile(filepath.Join(f.root, "Packages/SciaCore", file)); err != nil || string(data) != "built\n" {
+			t.Errorf("%s: %q %v", output, data, err)
+		}
+		if strings.Contains(r.stderr.String(), "手元に届きません") {
+			t.Errorf("%s: %s", output, r.stderr.String())
+		}
+	}
+	r := f.run("", append([]string{"remote"}, build...)...)
+	f.expect(r, 0)
+	if want := "--output Packages/SciaCore/.build/release/<名前>"; !strings.Contains(r.stderr.String(), want) {
+		t.Errorf("stderr: %s", r.stderr.String())
+	}
+}
+
 func TestIgnoredFilesAreSentAndReturnedOnRequest(t *testing.T) {
 	f := newFixture(t)
 	f.write("Packages/SciaCore/.build/input file", "input\n")
@@ -228,16 +287,48 @@ func TestIgnoredFilesAreSentAndReturnedOnRequest(t *testing.T) {
 	}
 }
 
-// 受け取るものを入れ替えると、受け取ったばかりのものや、ほかの回の記録まで消える指定
-func TestOverlappingOutputsAreRefusedBeforeRunning(t *testing.T) {
+// 末尾に/のある.gitignoreの決まりは、まだないフォルダーでは、末尾に/を付けないと一致しない。
+func TestFolderThatDoesNotExistYetIsReceived(t *testing.T) {
+	f := newFixture(t)
+	for _, output := range []string{".build", f.root + "/Packages/SciaCore/.build/"} {
+		for range 2 {
+			f.expect(f.run("Packages/SciaCore", "remote", "--output", output, "--", "sh", "-c", "mkdir .build; echo $$ > .build/made"), 0)
+		}
+		made := filepath.Join(f.root, "Packages/SciaCore/.build")
+		if !exists(made + "/made") {
+			t.Errorf("did not receive %s", output)
+		}
+		if err := os.RemoveAll(made); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// 指す先のないシンボリックリンクの先は、gitに調べさせられない。
+	f.write("Packages/SciaCore/.build/kept", "")
+	if err := os.Symlink("missing", filepath.Join(f.root, "Packages/SciaCore/.build/latest")); err != nil {
+		t.Fatal(err)
+	}
+	f.expect(f.run("Packages/SciaCore", "remote", "--output", ".build/latest", "--", "sh", "-c", "mkdir -p .build; echo made > .build/latest"), 0)
+	if got := f.read("root/Packages/SciaCore/.build/latest"); got != "made\n" {
+		t.Fatalf("latest: %q", got)
+	}
+}
+
+// 受け取るものを入れ替えると、受け取ったばかりのものや、ほかの回の記録まで消える指定と、送ったものが走らせる前に消える指定
+func TestOverlappingFilesAreRefusedBeforeRunning(t *testing.T) {
 	f := newFixture(t)
 	f.write("DerivedData/test-logs/earlier.log", "earlier\n")
 	outside := filepath.Join(f.dir, "outside")
 	if err := os.MkdirAll(filepath.Join(outside, ".build/debug"), 0755); err != nil {
 		t.Fatal(err)
 	}
+	f.write("DerivedData/sent/part", "part\n")
 	for _, args := range [][]string{
+		{"--include", "DerivedData/sent", "--include", "DerivedData/sent/part"},
+		{"--include", "DerivedData/sent/part", "--include", "DerivedData/Sent"},
+		{"--include", "DerivedData/sent", "--output", "DerivedData/sent"},
+		{"--include", "DerivedData/sent/part", "--output", "DerivedData/sent"},
 		{"--output", "DerivedData"},
+		{"--output", f.root + "/DerivedData/"},
 		{"--output", "deriveddata"},
 		{"--output", "DerivedData/result", "--output", "DerivedData/result/part"},
 		{"--output", "DerivedData/result/part", "--output", "DerivedData/Result"},
@@ -254,6 +345,11 @@ func TestOverlappingOutputsAreRefusedBeforeRunning(t *testing.T) {
 	}
 	if !exists(filepath.Join(f.root, "DerivedData/test-logs/earlier.log")) || !exists(filepath.Join(outside, ".build/debug")) {
 		t.Fatal("deleted files on this Mac")
+	}
+	// 送ったフォルダーの中のものを、作り直して受け取る。
+	f.expect(f.run("", "remote", "--include", "DerivedData/sent", "--output", "DerivedData/sent/part", "--", "sh", "-c", "[ ! -e DerivedData/sent/part ] && echo made > DerivedData/sent/part"), 0)
+	if got := f.read("root/DerivedData/sent/part"); got != "made\n" {
+		t.Fatalf("part: %q", got)
 	}
 	// 同じものを2回渡しても、1回と同じに扱う。make menu-editorのページは、--outputがなくても受け取る。
 	f.set("make", "mkdir -p DerivedData; echo page > DerivedData/menu-editor.html")
@@ -663,6 +759,42 @@ func TestRunIsRepeatedWhenTheOtherMacLosesTheRequest(t *testing.T) {
 	}
 }
 
+// 前の中身が残っていない作業コピーには、全部を送る。
+func TestRequestIsSentAgainWhenTheConnectionBreaksWhileSending(t *testing.T) {
+	f := newFixture(t)
+	noise := make([]byte, 4<<20)
+	if _, err := rand.Read(noise); err != nil {
+		t.Fatal(err)
+	}
+	f.write("large", string(noise))
+	f.set("cut", "1000000")
+	r := f.run("", "remote", "--", "sh", "-c", `echo run >> "$FIXTURE/runs"`)
+	f.expect(r, 0)
+	if f.has("cut") || f.read("runs") != "run\n" || !strings.Contains(r.stderr.String(), "接続が切れました") {
+		t.Fatalf("runs: %q, stderr: %s", f.read("runs"), r.stderr.String())
+	}
+}
+
+func TestRequestThatIsLostAgainAndAgainRunsHere(t *testing.T) {
+	f := newFixture(t)
+	r := f.start("", "remote", "--", "sh", "-c", `case "$PWD" in "$FIXTURE/root") echo here >> "$FIXTURE/runs"; exit 3 ;; esac
+echo there >> "$FIXTURE/runs"; : > "$FIXTURE/lost"; while :; do sleep 0.05; done`)
+	f.until("the end of the runs on the other Mac", func() bool {
+		select {
+		case <-r.done:
+			return true
+		default:
+			return strings.Count(f.read("runs"), "there") > maximumLosses
+		}
+	})
+	if got, want := f.read("runs"), strings.Repeat("there\n", maximumLosses)+"here\n"; got != want {
+		t.Fatalf("runs: %q, want %q\n%s", got, want, r.stderr.String())
+	}
+	if f.expect(r, 3); !strings.Contains(r.stderr.String(), "接続が3回切れたので、このMacで走らせます") {
+		t.Fatalf("stderr: %s", r.stderr.String())
+	}
+}
+
 func TestLostRunIsStoppedBeforeItRunsAgain(t *testing.T) {
 	f := newFixture(t)
 	r := f.start("", "remote", "--", "sh", "-c", `echo $$ >> "$FIXTURE/pids"
@@ -738,14 +870,74 @@ func TestUnusableOtherMacIsNotReportedAsAFailedTest(t *testing.T) {
 	}
 }
 
-func TestCoreFiltersReachSwiftTestUnchanged(t *testing.T) {
+func TestFailureToStoreTheWorkerIsNotAnOutage(t *testing.T) {
 	f := newFixture(t)
-	_, file, _, _ := runtime.Caller(0)
-	makefile, err := os.ReadFile(filepath.Join(filepath.Dir(file), "../../../Makefile"))
-	if err != nil {
+	f.outage(time.Hour, 20*time.Second)
+	if err := os.MkdirAll(f.remote(), 0755); err != nil {
 		t.Fatal(err)
 	}
-	f.write("Makefile", string(makefile))
+	// 別のMacの空きがないときと同じく、実行ファイルを置けなくする。
+	if err := os.WriteFile(f.remote("workers"), nil, 0644); err != nil {
+		t.Fatal(err)
+	}
+	r := f.run("", "remote", "--", "sh", "-c", `: > "$FIXTURE/ran"`)
+	f.expect(r, remotejob.ExitRemoteFault)
+	if f.has("ran") || !strings.Contains(r.stderr.String(), "実行ファイルを置けない") || exists(filepath.Join(f.root, ".git/scia-test-slots/remote-outage.json")) {
+		t.Fatalf("stderr: %s", r.stderr.String())
+	}
+}
+
+// 並んでいる間に同じworktreeのToolsが変わると、あとの依頼が、同じ場所のworkerをビルドし直す。
+func TestWaitingRequestKeepsTheWorkerItWasMadeWith(t *testing.T) {
+	f := newFixture(t)
+	free := f.occupy("quick-1", "quick-2", "slot-1", "slot-2")
+	first := f.start("", "remote", "--", "true")
+	f.until("a connection", func() bool { return exists(f.remote("jobs")) })
+	second := f.start("", "remote", "--", "true")
+	f.until("the second ticket", func() bool { return len(f.waiting()) == 2 })
+	f.write("DerivedData/tools/"+WorkerName+"-arm64", "built from later Tools")
+	if err := os.RemoveAll(f.remote("workers")); err != nil {
+		t.Fatal(err)
+	}
+	free()
+	f.expect(f.wait(first), 0)
+	f.expect(f.wait(second), 0)
+}
+
+func TestChecksRunInPlaceWithoutTheOtherMac(t *testing.T) {
+	f := newFixture(t)
+	if err := os.Remove(filepath.Join(f.root, ".git/scia-remote-test.conf")); err != nil {
+		t.Fatal(err)
+	}
+	// 別のMacへは送れない中身でも、送らないので走る。
+	if out, err := exec.Command("git", "init", "-q", filepath.Join(f.root, "nested")).CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	f.set("make", `case "$2" in check-here) sleep 0.5; exit 3 ;; esac`)
+	r := f.start("", "dispatch", "check", "", "")
+	f.until("make", func() bool { return strings.Contains(f.read("make-run"), "check-here") })
+	if f.locked("local-1") || len(f.waiting()) != 0 {
+		t.Error("took a slot or a turn")
+	}
+	f.expect(f.wait(r), 3)
+}
+
+func TestChecksOfEarlierCommits(t *testing.T) {
+	f := newFixture(t)
+	f.write("Makefile", "check-here:\n")
+	f.expect(f.run("", "dispatch", "check", "", ""), 0)
+	if strings.Contains(f.read("make-run"), "check-settings-compat") {
+		t.Fatalf("make: %s", f.read("make-run"))
+	}
+	r := f.run("", "dispatch", "test", "", "")
+	if r.code == 0 || !strings.Contains(r.stderr.String(), "test-hereがない") {
+		t.Fatalf("exit %d: %s", r.code, r.stderr.String())
+	}
+}
+
+func TestCoreFiltersReachSwiftTestUnchanged(t *testing.T) {
+	f := newFixture(t)
+	f.copyMakefile()
 	if err := os.Remove(filepath.Join(f.dir, "bin/make")); err != nil {
 		t.Fatal(err)
 	}

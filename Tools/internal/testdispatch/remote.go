@@ -47,11 +47,15 @@ printf '%s\0' "$SCIA_REMOTE_HOST" "$SCIA_REMOTE_KEY" "${SCIA_REMOTE_SIMS[@]}"`, 
 }
 func quote(value string) string { return "'" + strings.ReplaceAll(value, "'", "'\"'\"'") + "'" }
 func (c remoteConfig) ssh(script string) *exec.Cmd {
-	return exec.Command("ssh", "-i", c.key, "-o", "IdentitiesOnly=yes", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", "-o", "ServerAliveInterval=10", "-o", "ServerAliveCountMax=3", "-o", "Compression=yes", c.host, script)
+	return exec.Command("ssh", "-i", c.key, "-o", "IdentitiesOnly=yes", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", "-o", "ServerAliveInterval=10", "-o", "ServerAliveCountMax=3", c.host, script)
 }
 
 // worker は、別のMacで動かす実行ファイル。中身のハッシュを名前にして置き、同じものは2度送らない。
-type worker struct{ path, hash string }
+type worker struct {
+	// 順番を待つ間に、もとのファイルはほかの依頼が置き換えることがある
+	data []byte
+	hash string
+}
 
 // BuildWorker は、sourceにあるToolsのソースから、別のMacで動かす実行ファイルをビルドする。
 func BuildWorker(ctx context.Context, source, path string) error {
@@ -76,7 +80,7 @@ func findWorker(ctx context.Context) (worker, error) {
 	if err != nil {
 		return worker{}, err
 	}
-	return worker{path, fmt.Sprintf("%x", sha256.Sum256(data))}, nil
+	return worker{data, fmt.Sprintf("%x", sha256.Sum256(data))}, nil
 }
 func (w worker) remotePath() string { return "~/scia/workers/" + w.hash }
 
@@ -90,13 +94,9 @@ const (
 
 // upload は、workerを送る。途中で切れた中身を置かないよう、全部届いたことを確かめてから名前を付ける。
 func (w worker) upload(ctx context.Context, conf remoteConfig) error {
-	data, err := os.ReadFile(w.path)
-	if err != nil {
-		return err
-	}
 	var packed bytes.Buffer
 	writer := gzip.NewWriter(&packed)
-	if _, err := writer.Write(data); err != nil {
+	if _, err := writer.Write(w.data); err != nil {
 		return err
 	}
 	if err := writer.Close(); err != nil {
@@ -132,7 +132,8 @@ type result struct {
 	results  bool
 	changed  int
 	patch    []byte
-	output   []string
+	// 受け取ったものと、そのうち手元に置いたもの
+	received, placed []string
 }
 
 // session は、1本のsshで依頼を送り、結果を受け取るまで。
@@ -280,14 +281,11 @@ func (s *session) changedSlots() ([]string, bool) {
 }
 func (s *session) receive() (result, error) {
 	var patch []byte
-	var output []string
-	ctx, cancel := context.WithCancelCause(s.d.ctx)
-	files, received := make(chan []byte), make(chan error, 1)
-	receiving := false
+	var received, placed []string
+	var files *arrival
 	defer func() {
-		cancel(errors.New("別のMacとの接続が切れました"))
-		if receiving {
-			<-received
+		if files != nil {
+			files.abandon()
 		}
 	}()
 	for {
@@ -305,19 +303,22 @@ func (s *session) receive() (result, error) {
 		case remotejob.KindPatch:
 			patch = append(patch, payload...)
 		case remotejob.KindFiles:
-			select {
-			case files <- payload:
-			case err := <-received:
-				receiving = false
-				return result{}, localError{err}
+			if files == nil {
+				return result{}, errors.New("unexpected files")
 			}
-			if len(payload) == 0 {
-				err := <-received
-				receiving = false
-				if err != nil {
+			if len(payload) > 0 {
+				if err := files.add(payload); err != nil {
 					return result{}, localError{err}
 				}
+				continue
 			}
+			arrived := files
+			files = nil
+			if err := arrived.finish(); err != nil {
+				return result{}, localError{err}
+			}
+			s.d.reportSlowness(arrived)
+			received, placed = append(received, arrived.paths...), append(placed, arrived.placed...)
 		case remotejob.KindEvent:
 			var event remotejob.Event
 			if err := json.Unmarshal(payload, &event); err != nil {
@@ -328,20 +329,20 @@ func (s *session) receive() (result, error) {
 				return result{outcome: busy}, nil
 			case remotejob.EventRefused:
 				return result{outcome: refused, reason: event.Text}, nil
-			case remotejob.EventOutput:
-				output, receiving = event.Output, true
-				go func() {
-					stream := remotejob.NewStream(ctx, files)
-					err := remotejob.Receive(ctx, stream, s.job.snapshot.root, s.job.incoming(output), output)
-					stream.Close()
-					received <- err
-				}()
+			case remotejob.EventOutput, remotejob.EventProducts:
+				files = s.job.receiveFiles(s.d.ctx, event.Output, func(temporary string, paths []string) ([]string, error) {
+					// テストの走らせ方のファイル（.xctestrun）は、ビルドの結果と同じビルドのものにする。
+					if event.Name == remotejob.EventProducts || s.job.routed {
+						return s.d.placeProducts(s.job, temporary, paths)
+					}
+					return s.job.placeOutput(temporary, paths)
+				})
 				continue
 			case remotejob.EventDone:
 				if event.Text != "" {
 					fmt.Fprintf(s.d.stderr, "error: 別のMacで走らせられませんでした: %s\n", event.Text)
 				}
-				return result{code: event.Code, results: event.Results, changed: event.Changed, patch: patch, output: output}, nil
+				return result{code: event.Code, results: event.Results, changed: event.Changed, patch: patch, received: received, placed: placed}, nil
 			}
 			if err := s.handle(event); err != nil {
 				return result{}, err
@@ -369,9 +370,10 @@ func (s *session) handle(event remotejob.Event) error {
 			}
 		}
 	case remotejob.EventNeed:
-		if err := s.job.snapshot.pack(s.d.ctx, event.Trees, s.conn.Writer(remotejob.KindPack)); errors.Is(err, errPackTooLarge) {
-			return localError{err}
-		} else if err != nil && len(event.Trees) == 0 {
+		var unsent unsentError
+		if err := s.job.snapshot.pack(s.d.ctx, event.Trees, s.conn.Writer(remotejob.KindPack)); errors.As(err, &unsent) {
+			return err
+		} else if errors.Is(err, errPackTooLarge) || err != nil && len(event.Trees) == 0 {
 			return localError{err}
 		}
 		return s.conn.Send(remotejob.KindPack, nil)
@@ -393,18 +395,6 @@ func (s *session) handle(event remotejob.Event) error {
 	return nil
 }
 
-// Sciaの作業ツリーで、受け取ったものを、全部がそろうまで置くフォルダー
-const incomingParent = "DerivedData"
-
-// incoming は、受け取ったものを、全部がそろうまで置く場所を返す。入れ替えるだけで済むよう、置き先と同じボリュームにする。作業ツリーの中身として送られないよう、.gitignoreの対象の隣に置く。
-func (j *job) incoming(output []string) string {
-	dir := filepath.Dir(output[0])
-	if !j.snapshot.foreign {
-		dir = incomingParent
-	}
-	return filepath.Join(j.snapshot.root, dir, ".incoming-"+j.request.ID)
-}
-
 func (c remoteConfig) output(script string) ([]byte, error) {
 	cmd := c.ssh(script)
 	cmd.Stderr = os.Stderr
@@ -417,7 +407,7 @@ func (c remoteConfig) run(script string) error {
 	return tool.WaitContext(context.Background(), cmd)
 }
 func (c remoteConfig) extract(remote, dest string) error {
-	ssh := c.ssh("tar -c -C " + remote + " .")
+	ssh := c.ssh("tar -cz -C " + remote + " .")
 	ssh.Stderr = os.Stderr
 	tar := exec.Command("tar", "-x", "-C", dest)
 	tar.Stdout = os.Stdout
@@ -466,33 +456,5 @@ func (c remoteConfig) fetchFailed(root, id string) error {
 	for _, name := range strings.Fields(string(names)) {
 		fmt.Fprintf(os.Stderr, "落ちた回の記録は%sに受け取りました\n", filepath.Join(dest, name))
 	}
-	return nil
-}
-
-// fetchChecked は、確かめた中身のアプリを、rootのDerivedData/checkedに受け取る。
-func (c remoteConfig) fetchChecked(root, id string) error {
-	remote := "~/scia/apps/" + id
-	checked := filepath.Join(root, "DerivedData/checked")
-	if err := os.RemoveAll(checked); err != nil {
-		return err
-	}
-	if err := c.ssh("test -d " + remote).Run(); err != nil {
-		fmt.Fprintln(os.Stderr, "確かめた中身のアプリを受け取れませんでした。手元でmake buildしてください")
-		return err
-	}
-	incoming, err := os.MkdirTemp(filepath.Join(root, "DerivedData"), "checked-incoming.")
-	if err != nil {
-		return err
-	}
-	defer os.RemoveAll(incoming)
-	if err := c.extract(remote, incoming); err != nil {
-		fmt.Fprintln(os.Stderr, "確かめた中身のアプリを受け取れませんでした。手元でmake buildしてください")
-		return err
-	}
-	if err := os.Rename(incoming, checked); err != nil {
-		return err
-	}
-	_ = c.run("rm -rf " + remote)
-	fmt.Fprintf(os.Stderr, "確かめた中身のアプリは%sに受け取りました\n", filepath.Join(checked, "Scia.app"))
 	return nil
 }

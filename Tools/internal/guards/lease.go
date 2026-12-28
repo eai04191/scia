@@ -56,6 +56,9 @@ func Lease(args []string) error {
 			return err
 		}
 	}
+	if p.ToolName == simulatorBuildTool {
+		return stopSimulatorBuild(p)
+	}
 	if p.ToolName == "Bash" {
 		operations := DirectOperations(command, "simctl")
 		axe := DirectOperations(command, "axe")

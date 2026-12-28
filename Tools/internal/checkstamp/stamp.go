@@ -2,9 +2,11 @@ package checkstamp
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"scia.tools/internal/remotejob"
 	"scia.tools/internal/tool"
 	"strings"
 )
@@ -13,7 +15,16 @@ func git(args ...string) (string, error) {
 	data, err := tool.Output("git", args...)
 	return strings.TrimSpace(string(data)), err
 }
+
+// Tree は、確かめている中身のtreeを返す。別のMacでコンパイルした回では、送ったときの中身。
 func Tree() (string, error) {
+	route, _, err := remotejob.CurrentRoute()
+	if err != nil {
+		return "", err
+	}
+	if tree := route.CompiledTree(); tree != "" {
+		return tree, nil
+	}
 	return TreeOf(func(args ...string) *exec.Cmd { return exec.Command("git", args...) }, "")
 }
 
@@ -38,17 +49,34 @@ func TreeOf(git func(args ...string) *exec.Cmd, temporary string) (string, error
 	}
 	defer os.RemoveAll(copied)
 	path := filepath.Join(copied, "index")
-	data, err := os.ReadFile(index)
-	if err == nil {
-		err = os.WriteFile(path, data, 0600)
-	}
-	if err != nil && !os.IsNotExist(err) {
+	if err := copyIndex(index, path); err != nil && !os.IsNotExist(err) {
 		return "", err
 	}
 	if _, err = command(path, "add", "-A"); err != nil {
 		return "", err
 	}
 	return command(path, "write-tree")
+}
+
+// copyIndex は、indexを更新日時も同じままtoにコピーする。gitは、indexと同じ秒か、あとに変わったファイルだけを、更新日時と長さが同じでも中身まで見る。コピーの更新日時が新しいと、gitがファイルを書いた直後の書き換えに気付かない。
+func copyIndex(index, to string) error {
+	from, err := os.Open(index)
+	if err != nil {
+		return err
+	}
+	defer from.Close()
+	info, err := from.Stat()
+	if err != nil {
+		return err
+	}
+	data, err := io.ReadAll(from)
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(to, data, 0600); err != nil {
+		return err
+	}
+	return os.Chtimes(to, info.ModTime(), info.ModTime())
 }
 func stampDir(kind string) (string, error) {
 	common, err := git("rev-parse", "--git-common-dir")
@@ -96,6 +124,10 @@ func Run(args []string) error {
 		fmt.Println(tree)
 		return nil
 	}
+	derivedData := ""
+	if len(args) == 4 && args[0] == "record" {
+		args, derivedData = args[:3], args[3]
+	}
 	if len(args) == 3 && (args[0] == "record" || args[0] == "record-remote") {
 		kind, tree := args[1], args[2]
 		if kind != "check" && kind != "test" {
@@ -108,6 +140,13 @@ func Run(args []string) error {
 			}
 			if current != tree {
 				return fmt.Errorf("error: make %sの途中で作業ツリーが変わったので、通ったものとして記録しません。もう一度make %sを走らせてください", kind, kind)
+			}
+			route, _, err := remotejob.CurrentRoute()
+			if err != nil {
+				return err
+			}
+			if derivedData != "" && !route.HasApp(derivedData) {
+				return fmt.Errorf("error: make %sの途中で、%sがあとに頼んだビルドのアプリに替わったので、通ったものとして記録しません。もう一度make %sを走らせてください", kind, remotejob.BuiltApp(derivedData), kind)
 			}
 		}
 		dir, err := stampDir(kind)
@@ -180,5 +219,5 @@ func Run(args []string) error {
 		}
 		return nil
 	}
-	return fmt.Errorf("使い方: Tools/run check-stamp tree | record <check|test> <tree> | record-remote <check|test> <tree> | missing <commit>")
+	return fmt.Errorf("使い方: Tools/run check-stamp tree | record <check|test> <tree> [<DerivedData>] | record-remote <check|test> <tree> | missing <commit>")
 }

@@ -59,15 +59,19 @@ func (w *worker) saveSlotState(s slot, state slotState) error {
 	return os.WriteFile(w.stateFile(s), data, 0644)
 }
 
-// warm は、枠の作業コピーに、同じ場所からの依頼のビルドが残っているかを返す。
-func (w *worker) warm(s slot, state slotState) bool {
+// lastRun は、同じ場所からの依頼をこの枠で最後に走らせた時刻を返す。そのときのビルドが残っていなければfalseを返す。
+func (w *worker) lastRun(s slot, state slotState) (time.Time, bool) {
 	if w.request.Foreign {
-		return exists(w.project(s.name))
+		info, err := os.Stat(w.project(s.name))
+		if err != nil {
+			return time.Time{}, false
+		}
+		return info.ModTime(), true
 	}
-	return state.Source == w.request.Source
+	return state.Used, state.Source == w.request.Source
 }
 
-// candidates は、今使ってよい枠を、試す順に返す。短いもの専用の枠、最近失敗していない枠、差分ビルドに使えるものが残っている枠、長く使っていない枠の順に優先する。
+// candidates は、今使ってよい枠を、試す順に返す。短いもの専用の枠、最近失敗していない枠、差分ビルドに使えるものが残っている枠の順に優先し、残っていれば今の中身に近い新しいものから、なければ長く使っていない枠から選ぶ。
 func (w *worker) candidates() []slot {
 	allowed := w.allowedSlots()
 	var slots []slot
@@ -87,7 +91,12 @@ func (w *worker) candidates() []slot {
 			}
 			return 0
 		}
-		return []int64{flag(s.kind != remotejob.SlotQuick), flag(time.Since(state.Fault) < faultPeriod), flag(!w.warm(s, state)), state.Used.UnixNano()}
+		last, warm := w.lastRun(s, state)
+		order := state.Used.UnixMilli()
+		if warm {
+			order = -last.UnixMilli()
+		}
+		return []int64{flag(s.kind != remotejob.SlotQuick), flag(time.Since(state.Fault) < faultPeriod), flag(!warm), order}
 	}
 	slices.SortStableFunc(slots, func(a, b slot) int { return slices.Compare(rank(a), rank(b)) })
 	return slots

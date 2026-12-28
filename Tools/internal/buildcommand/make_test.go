@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"scia.tools/internal/buildcommand"
-	"scia.tools/internal/shelltext"
 	"slices"
 	"strings"
 	"testing"
@@ -28,28 +27,83 @@ func TestEveryTargetThatCompilesHasAPlace(t *testing.T) {
 	if len(defined) < 40 {
 		t.Fatalf("read only %d targets", len(defined))
 	}
+	// make test-toolsの中では、外のmakeの引数が環境変数で届く。
+	for _, name := range []string{"MAKEFLAGS", "MFLAGS", "MAKEOVERRIDES"} {
+		t.Setenv(name, "")
+	}
 	for name := range defined {
 		if buildcommand.GoalNamed(name).Place != buildcommand.Plain {
 			continue
 		}
-		cmd := exec.Command("make", "-n", name)
+		cmd := exec.Command("make", "--dry-run", buildcommand.NoShell, name)
 		cmd.Dir = root
-		// make testの中では、外のmakeの引数が環境変数で届く。
-		cmd.Env = slices.DeleteFunc(os.Environ(), func(value string) bool { return strings.HasPrefix(value, "MAKE") || strings.HasPrefix(value, "MFLAGS") })
-		out, err := cmd.Output()
-		if err != nil {
-			t.Fatalf("make -n %s: %v", name, err)
+		if err := cmd.Run(); err != nil {
+			t.Fatalf("make --dry-run %s: %v", name, err)
 		}
-		for _, c := range shelltext.Commands(string(out), root) {
-			if buildcommand.Compiles(buildcommand.Resolve(c.Name(), c.Words[1:])) || (c.Name() == "run" && buildcommand.ToolCompiles(c.Words[1:])) {
-				t.Errorf("make %s compiles here: %v", name, c.Words)
-			}
+		if found := buildcommand.ParseMake([]string{name}).Discover(root).Discovered(); len(found) > 0 {
+			t.Errorf("make %s compiles: add it to the table", name)
 		}
 	}
 	for _, name := range buildcommand.CompilingGoals() {
 		if !defined[name] {
 			t.Errorf("make %s does not exist", name)
 		}
+	}
+}
+
+func TestTargetsOutsideTheTableAreFoundByTheirCommands(t *testing.T) {
+	dir := t.TempDir()
+	makefile := `MARK := $(shell touch shell-ran)
+query:
+	swift --version; xcodebuild -version
+forced:
+	+touch recipe-ran; swift build
+internal:
+	$(MAKE) test-on-sim
+test-on-sim:
+	xcodebuild test
+loop:
+	$(MAKE) loop
+below:
+	$(MAKE) -C Sub below
+app:
+	xcodebuild -scheme "$(NAME)" build
+tool:
+	Tools/run promo-record "$(SIM)"
+	Tools/run test-dispatch remote-build -- xcodebuild build
+sources:
+	swiftc Sources/*.swift
+mixed: app
+	swift build
+nested:
+	$(MAKE) app
+by-name:
+	make lint
+broken: missing
+	swift build
+`
+	if err := os.Mkdir(filepath.Join(dir, "Sub"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	for path, text := range map[string]string{"Makefile": makefile, "Sub/Makefile": "below:\n\tswift build\n"} {
+		if err := os.WriteFile(filepath.Join(dir, path), []byte(text), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, want := range map[string]buildcommand.Place{
+		"query": buildcommand.Plain, "app": buildcommand.Routed, "tool": buildcommand.Routed, "sources": buildcommand.Remote,
+		"mixed": buildcommand.Remote, "nested": buildcommand.Routed, "by-name": buildcommand.Remote, "broken": buildcommand.Plain,
+		"forced": buildcommand.Remote, "internal": buildcommand.Routed, "loop": buildcommand.Plain, "below": buildcommand.Remote,
+		// 表の扱いは変えない。
+		"lint": buildcommand.Remote, "check": buildcommand.Dispatched,
+	} {
+		if got := buildcommand.ParseMake([]string{name}).Discover(dir).Goal(name).Place; got != want {
+			t.Errorf("make %s: %v, want %v", name, got, want)
+		}
+	}
+	// 調べるだけで、Makefileに書かれたコマンドは走らせない。
+	if ran, _ := filepath.Glob(filepath.Join(dir, "*-ran")); len(ran) > 0 {
+		t.Errorf("ran a command: %v", ran)
 	}
 }
 
@@ -64,7 +118,7 @@ func TestParseMake(t *testing.T) {
 	}
 }
 
-func TestMakePlaces(t *testing.T) {
+func TestMakeRoutes(t *testing.T) {
 	root, err := filepath.Abs("../../..")
 	if err != nil {
 		t.Fatal(err)
@@ -85,9 +139,27 @@ func TestMakePlaces(t *testing.T) {
 		"--dry-run lint":                false,
 		"generate":                      false,
 	} {
-		places := buildcommand.ParseMake(strings.Fields(text)).Places(root)
-		if got := slices.Contains(places, buildcommand.Remote); got != want {
-			t.Errorf("make %s: %v", text, places)
+		routes := buildcommand.ParseMake(strings.Fields(text)).Routes(root)
+		if got := slices.Contains(routes, "lint"); got != want {
+			t.Errorf("make %s: %v", text, routes)
 		}
+	}
+}
+
+func TestTargetsThatReadABuildComeAfterOne(t *testing.T) {
+	for text, want := range map[string]string{
+		"index-lint":                      "build index-lint",
+		"-j8 --jobs=2 -k lint index-lint": "-k lint build index-lint",
+		"warnings index-lint":             "warnings index-lint",
+		"-j4 build check-strings":         "build check-strings",
+		"-j8 lint":                        "-j8 lint",
+	} {
+		if got := strings.Join(buildcommand.ParseMake(strings.Fields(text)).Rebuilt().Arguments(), " "); got != want {
+			t.Errorf("make %s: %q, want %q", text, got, want)
+		}
+	}
+	output, products := buildcommand.ParseMake(strings.Fields("DERIVED_DATA=/tmp/out menu-editor build warnings")).Files()
+	if !slices.Equal(output, []string{"/tmp/out/menu-editor.html"}) || !slices.Equal(products, []string{"/tmp/out/Build/Products/Debug-iphonesimulator/Scia.app"}) {
+		t.Errorf("%q %q", output, products)
 	}
 }

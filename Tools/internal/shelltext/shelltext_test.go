@@ -36,7 +36,7 @@ func TestCommands(t *testing.T) {
 		`echo $'it\'s; b' && c`:                 {"echo it's; b", "c"},
 		`echo "$(a "b c")" $(d) && e`:           {"a b c", "d", `echo $(a "b c") $(d)`, "e"},
 		"echo `a b` \"`c`\"":                    {"a b", "c", "echo `a b` `c`"},
-		`echo $((1 + 2)) ${x:-y}; (( i++ )); a`: {"echo $((1 + 2)) ${x:-y}", "a"},
+		`echo $((1 + 2)) ${x:-y}; (( i++ )); a`: {"echo $((1 + 2)) y", "a"},
 		`a > b 2>&1 < c &> d >> e 3`:            {"a 3"},
 		`a 2 > b`:                               {"a 2"},
 		`diff <(a b) <(c)`:                      {"a b", "c", "diff /dev/fd /dev/fd"},
@@ -53,6 +53,7 @@ func TestCommands(t *testing.T) {
 		`find . | xargs -I {} -n 1 a {}; exec b`:   {"find .", "a {}", "b"},
 		`sudo -u x a; arch -arm64 b; command -p c`: {"a", "b", "c"},
 		`caffeinate -i -t 5 a`:                     {"a"},
+		`command -v a; command -pV b && c`:         {"c"},
 
 		`sh -c 'a b; c'`:                      {"a b", "c"},
 		`bash -lc "a 'b c'"`:                  {"a b c"},
@@ -72,10 +73,32 @@ func TestCommands(t *testing.T) {
 		`a 'unfinished`:                       {"a unfinished"},
 		`a "unfinished $(b`:                   {"b", "a unfinished $(b"},
 		"":                                    nil,
+
+		`S=/x; $S/a b; "${S}/c" $S`:                                      {"/x/a b", "/x/c /x"},
+		`x=a; $x b; x+=c; $x`:                                            {"a b", "ac"},
+		`x="nice -n 5 a b"; $x c`:                                        {"a b c"},
+		`x=; $x a; ${y:-b} c`:                                            {"a", "b c"},
+		`x=$y/a; $x; $z b`:                                               {"$y/a", "$z b"},
+		`x=x$x; $x`:                                                      {"x$x"},
+		`export D=/x E=1; cd $D/y && a $E $PWD`:                          {"export D=/x E=1", "/x/y: a 1 /x/y"},
+		`(x=a; $x); $x; x=b c; $x`:                                       {"a", "$x", "x=b | c", "$x"},
+		`f() { local x=a; $x b; }; f`:                                    {"f", "local x=a", "a b", "}", "f"},
+		`for x in a b; do $x c; done`:                                    {"for x in a b", "$x c", "done"},
+		`x=(a b); c "${x[@]}" "$@"`:                                      {"c ${x[@]} $@"},
+		`x=$(xcrun --find a); $x b; $(xcrun -f c)`:                       {"xcrun --find a", "/usr/bin/a b", "xcrun -f c", "/usr/bin/c"},
+		`x='a b'; eval "$x" c; sh -c "$x"`:                               {"a b c", "a b"},
+		`bash -n -c a; zsh -o noexec -c b; sh +n -c c; bash --norc -c d`: {"c", "d"},
 	} {
 		if got := describe(Commands(text, "/work")); !slices.Equal(got, want) {
 			t.Errorf("%s\n got %q\nwant %q", text, got, want)
 		}
+	}
+}
+
+func TestValuesDoNotGrowWithoutLimit(t *testing.T) {
+	got := Commands(strings.Repeat("x=y$x$x; ", 100)+"a $x", "/work")
+	if len(got) != 1 || len(got[0].Words[1]) > maximumValue {
+		t.Errorf("%d commands, %d characters", len(got), len(got[0].Words[1]))
 	}
 }
 
@@ -129,6 +152,7 @@ func TestScriptFiles(t *testing.T) {
 		"loop.sh":       "e\nbash loop.sh\n",
 		"sub/ignored":   "",
 		"with space.sh": "f\n",
+		"login":         "#!/bin/zsh -l\ng\n",
 	} {
 		path := filepath.Join(dir, name)
 		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
@@ -154,7 +178,16 @@ func TestScriptFiles(t *testing.T) {
 		"bash loop.sh":         "e,e,e,e,e",
 		"bash < build.sh":      "a,b",
 		"bash 'with space.sh'": "f",
+		"'./with space.sh' x":  "./with space.sh x,f",
 		"bash missing.sh; z":   "z",
+		"S=$PWD; $S/run":       filepath.Join(dir, "run") + ",c",
+
+		"cat > new.sh <<'EOF'\nh\nEOF\nbash new.sh":                           "cat,h",
+		"S=/nowhere; cat <<EOF > $S/new.sh\nh\nEOF\nchmod +x x; $S/new.sh":    "cat,chmod +x x,/nowhere/new.sh,h",
+		"cat > $S/new <<EOF\nh\nEOF\ncat >> $S/new <<EOF\ni\nEOF\nzsh $S/new": "cat,cat,h,i",
+		"cat >> run <<EOF\nh\nEOF\n./run":                                     "cat,./run,c,h",
+		"tee new.sh <<EOF > /dev/null\nh\nEOF\nsh new.sh":                     "tee new.sh,h",
+		"a 2> new.sh <<EOF\nh\nEOF\nsh new.sh":                                "a",
 	} {
 		if got := names(CommandsWithScripts(text, dir)); got != want {
 			t.Errorf("%s: %s, want %s", text, got, want)
@@ -162,6 +195,15 @@ func TestScriptFiles(t *testing.T) {
 	}
 	if got := names(Commands("bash build.sh; ./run", dir)); got != "./run" {
 		t.Errorf("read a script: %s", got)
+	}
+	for text, want := range map[string]bool{"./login": true, "zsh login": false, "zsh -l login": true} {
+		got := CommandsWithScripts(text+"; z", dir)
+		if script, after := got[len(got)-2], got[len(got)-1]; script.Words[0] != "g" || script.OwnPath != want || after.OwnPath {
+			t.Errorf("%s: %+v", text, got)
+		}
+	}
+	if got := CommandsWithScripts(". build.sh; z", dir); got[2].Directory != filepath.Join(dir, "sub") {
+		t.Errorf("%+v", got[2])
 	}
 	if got := CommandsWithScripts("bash build.sh", dir); got[0].Script != filepath.Join(dir, "build.sh") || got[0].Directory != filepath.Join(dir, "sub") {
 		t.Errorf("%+v", got[0])

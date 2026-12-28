@@ -102,8 +102,34 @@ func TestExitCodeOfTheCommandIsReturned(t *testing.T) {
 func TestHungTestsAreStopped(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	defer cancel()
-	go stopHungTests(ctx, 0, 10*time.Millisecond)
+	go stopHungTests(ctx, 0, time.Tick(10*time.Millisecond))
 	if err := tool.WaitContext(ctx, exec.Command("/bin/sh", "-c", helper, t.TempDir())); ctx.Err() != nil {
 		t.Fatalf("did not stop the test process: %v", err)
 	}
+}
+
+func TestTestsLeftByAFinishedCommandAreStopped(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	ticks, stopped := make(chan time.Time), make(chan struct{})
+	go func() {
+		defer close(stopped)
+		stopHungTests(ctx, time.Hour, ticks)
+	}()
+	dir := t.TempDir()
+	cmd := exec.Command("/bin/sh", "-c", helper, dir)
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	test := startedHelper(t, dir)
+	// 2回目を受け取ったときには、1回目で見終えている。
+	ticks <- time.Now()
+	ticks <- time.Now()
+	cancel()
+	<-stopped
+	if running(test) {
+		t.Error("left the test process")
+	}
+	tool.Kill([]tool.Process{test})
+	_ = cmd.Wait()
 }

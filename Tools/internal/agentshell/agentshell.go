@@ -23,8 +23,11 @@ import (
 type shell struct{ home string }
 
 // Home は、用意したものを置くフォルダーを返す。別のMacの設定がなければ、どのビルドも今いるMacで走らせるので、空を返す。
-func Home() (string, error) {
-	data, err := tool.Output("git", "-C", tool.Root(), "rev-parse", "--path-format=absolute", "--git-common-dir")
+func Home() (string, error) { return HomeOf(tool.Root()) }
+
+// HomeOf は、rootのリポジトリのHomeを返す。
+func HomeOf(root string) (string, error) {
+	data, err := exec.Command("git", "-C", root, "rev-parse", "--path-format=absolute", "--git-common-dir").Output()
 	if err != nil {
 		return "", err
 	}

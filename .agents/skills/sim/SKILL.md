@@ -12,7 +12,7 @@ argument-hint: "[番号か名前]"
 
 ## 実行環境
 
-- Claude Codeはシミュレーターのツールを使い、毎回`device`に借りた端末の名前を渡す
+- Claude Codeはシミュレーターのツールを使い、毎回`device`に借りた端末の名前を渡す。ビルドは`make build`で行い、シミュレーターのツールの`build`は使わない（docs/test-dispatch.md）
 - Codexは`Tools/run sim axe '<端末>' <操作> <引数...>`でAXeを使う。`--udid`は渡さない。AXeがなければ`brew install cameroncooke/axe/axe`が必要と報告する。画像は`shot`の出力を`view_image`で開く
 - Codexのコマンドは`exec_command`で起動し、返された`session_id`を`write_stdin`で終了まで待つ。1回の待機は60秒以下にする。Claude向けのBashのtimeout指定は使わず、待機時間とコマンドの終了を区別する
 - 直接のsimctl・AXe操作を止めるhookは、Claude Codeの`.claude/settings.json`とCodexの`.codex/hooks.json`から同じ`Tools/run sim-lease-guard`を呼ぶ。Codexのworktreeでは元のcheckout側のプロジェクト設定が参照される場合があるので、導入をmainへ反映したあと新しいセッションで`/hooks`の一覧にこのhookがあることを確認する。新しいhookが信頼待ちなら、ユーザーに`/hooks`で定義の確認と信頼をしてもらう。agentは信頼設定を書き換えない。hookの信頼前も貸し借りとラッパーの手順は守る
@@ -29,19 +29,19 @@ Tools/run sim axe '<端末>' draw 200,600 200,400 200,400.5 200,400 --duration 1
 
 ## 1. 借りる
 
-シミュレーターを触る直前（動作確認、録画、`ONLY`を付けた`make test`、`Tools/run sim shot`・`dump`の前）に、`Tools/run sim acquire`を走らせる。番号を指定されたら`Tools/run sim acquire 'Scia <番号>'`、名前なら`Tools/run sim acquire '<名前>'`にする。
+シミュレーターを触る直前（動作確認、録画、`SIM`を付けた`make test`、`Tools/run sim shot`・`dump`の前）に、`Tools/run sim acquire`を走らせる。番号を指定されたら`Tools/run sim acquire 'Scia <番号>'`、名前なら`Tools/run sim acquire '<名前>'`にする。
 
-`SIM`も`ONLY`も付けない`make test`、`make check`、`make check-test`では借りない。入口が別のMacかローカルの枠を選び、ローカルの枠で走るときは入口が借りて返すため（docs/test-dispatch.md）。
+`make build`や、`SIM`を付けない`make test`、`make check`、`make check-test`では借りない。別のMacで走り、手元で走るときは入口が借りて返すため（docs/test-dispatch.md）。`ONLY`を付けた`make test`をiPadか`Scia Duo`で走らせるときだけ、先にその端末を借りておく。
 
 - 空きがなければ、空くまで待つ。ユーザーには聞かない。終了コード75で終わったら、もう一度走らせて待ち続ける。Bashのtimeoutは600000にする
-- 以後、シミュレーターのツールの`device`と`Tools/run sim`には、出力の最後の行の端末を渡す。`ONLY`を付けた`make test`と`make sim-keyboard`は、借りている端末を自分で選ぶので`SIM`を渡さない
+- 以後、シミュレーターのツールの`device`と`Tools/run sim`には、出力の最後の行の端末を渡す。`make sim-keyboard`は、借りている端末を自分で選ぶので`SIM`を渡さない
 
 ## 2. 状態で分ける
 
 - `ready`なら、そのまま使う。ただしユーザーが手で触ったことはありうるので、確認に必要な設定は前提にせず、確かめる直前に入れる
 - `claimed`なら、次をすべて行う
   - `Tools/run sim reset '<端末>'`を走らせる。設定を既定に戻し、ほかのサーバーのアカウントを開いていれば、stellaria.networkのアカウントで開き直す
-  - このworktreeのビルドを入れる。`make check`か`make test`が通ったあとコードを変えていなければ、`DerivedData/checked/Scia.app`を入れる。`make test`はテストのたびに入れるので、`make test`だけなら要らない
+  - このworktreeのビルドを入れる。`make check`か`make test`が通ったあとコードを変えていなければ、`DerivedData/checked/Scia.app`を入れる。変えていれば、`make build`で届く`DerivedData/Build/Products/Debug-iphonesimulator/Scia.app`を入れる。`SIM`を付けた`make test`はテストのたびに入れるので、それだけなら要らない
   - 入れ終えたら`Tools/run sim ready '<端末>'`で記録する。途中で失敗したら記録しない。次に借りたとき`claimed`のまま読めて、やり直せるようにするため
 
 ## 3. 返す
@@ -49,7 +49,7 @@ Tools/run sim axe '<端末>' draw 200,600 200,400 200,400.5 200,400 --duration 1
 触り終えたら、`Tools/run sim release`で返す。ターンを返す前にも必ず返す。次にまた触るときは、1から借り直す。
 
 - 続けて長く使うときは、貸し出しが切れる前に`Tools/run sim acquire`を走らせ直して延ばす
-- バックグラウンドで端末を使い続ける処理（`make test`、録画）の結果を待つ間は、返しておいてよい
+- バックグラウンドで端末を使い続ける処理（`SIM`を付けた`make test`、録画）の結果を待つ間は、返しておいてよい
 
 ## 4. 端末を触るときの決まり
 

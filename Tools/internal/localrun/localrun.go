@@ -54,21 +54,31 @@ func Watch(command []string) error {
 		_, _ = io.Copy(io.Discard, os.NewFile(callerAlive, "caller"))
 		cancel(tool.ExitCode(1))
 	}()
-	go stopHungTests(ctx, testwatch.StallLimit, 5*time.Second)
 	cmd := exec.Command(command[0], command[1:]...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
-	return tool.WaitSignals(ctx, cmd)
+	ticker := time.NewTicker(5 * time.Second)
+	defer ticker.Stop()
+	running, finish := context.WithCancel(context.Background())
+	stopped := make(chan struct{})
+	go func() {
+		defer close(stopped)
+		stopHungTests(running, testwatch.StallLimit, ticker.C)
+	}()
+	err := tool.WaitSignals(ctx, cmd)
+	finish()
+	<-stopped
+	return err
 }
 
-func stopHungTests(ctx context.Context, limit, interval time.Duration) {
-	ticker := time.NewTicker(interval)
-	defer ticker.Stop()
+// stopHungTests は、固まったテストのプロセスを止める。コマンドが終わってctxが終わったら、残っているものも止めてから戻る。
+func stopHungTests(ctx context.Context, limit time.Duration, ticks <-chan time.Time) {
 	stall := testwatch.Stall{}
 	for {
 		select {
 		case <-ctx.Done():
+			stall.Stop()
 			return
-		case now := <-ticker.C:
+		case now := <-ticks:
 			if stall.Exceeds(limit, now) {
 				fmt.Fprintf(os.Stderr, "テストを動かすプロセスが%d分たっても終わらないので、固まったとみなして止めます\n", int(limit.Minutes()))
 				stall.Stop()

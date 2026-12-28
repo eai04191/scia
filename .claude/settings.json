@@ -13,7 +13,7 @@
     ],
     "PreToolUse": [
       {
-        "matcher": "Bash|Monitor|mcp__terminal__run_in_terminal|mcp__Claude_Code_iOS_Simulator__control",
+        "matcher": "Bash|Monitor|mcp__terminal__run_in_terminal|mcp__Claude_Code_iOS_Simulator__build|mcp__Claude_Code_iOS_Simulator__control",
         "hooks": [
           {
             "type": "command",

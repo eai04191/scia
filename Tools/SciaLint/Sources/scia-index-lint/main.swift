@@ -12,8 +12,19 @@ guard arguments.count == 2, let rootArgument = arguments.first, let storeArgumen
     FileHandle.standardError.write(Data("使い方: scia-index-lint <リポジトリのルート> <インデックスのフォルダー>\n".utf8))
     exit(2)
 }
-let root = URL(filePath: rootArgument).standardizedFileURL.path
-let sourceDirectories = ["App/Sources/", "ShareExtension/", "Packages/SciaCore/Sources/"].map { root + "/" + $0 }
+
+/// 今ある項目の、シンボリックリンクをたどった場所。なければnil。
+func location(_ path: String) -> String? {
+    guard let resolved = realpath(path, nil) else { return nil }
+    defer { free(resolved) }
+    return String(cString: resolved)
+}
+
+/// 調べるソース。どれも、アプリのビルドがコンパイルする。テストのための共通の道具（SciaTesting）は入らないので、調べない。
+let sources = Set(["App/Sources", "ShareExtension", "Packages/SciaCore/Sources/SciaCore"].flatMap { directory -> [String] in
+    guard let path = location(rootArgument + "/" + directory), let files = FileManager.default.enumerator(atPath: path) else { return [] }
+    return files.compactMap { $0 as? String }.filter { $0.hasSuffix(".swift") }.map { path + "/" + $0 }
+})
 
 /// Xcodeのツールチェーンにある、インデックスを読むライブラリ。
 func indexStoreLibraryPath() throws -> URL {
@@ -28,24 +39,6 @@ func indexStoreLibraryPath() throws -> URL {
     return URL(filePath: swift).deletingLastPathComponent().deletingLastPathComponent().appending(path: "lib/libIndexStore.dylib")
 }
 
-/// コンパイルのキャッシュを使うビルドは、インデックスに書くファイルの場所の頭を置き換える。
-/// `/^src/`はアプリならリポジトリのルート、パッケージならそのフォルダー、`/^wt/`はリポジトリのルート（MakefileのCACHE_XCCONFIG）に当たる。
-/// 置き換えた場所を、実際にあるファイルの場所に戻す。どこにも当たらなければnil。
-/// 消したり移したりしたファイルの単位もインデックスに残るので、今はないファイルの単位もnilにする。その古い単位の読み取りで、使わなくなったプロパティを使ったことにしないため
-let packageDirectories = ((try? FileManager.default.contentsOfDirectory(atPath: root + "/Packages")) ?? []).map { root + "/Packages/" + $0 }
-func resolve(_ path: String) -> String? {
-    let candidates: [String]
-    if path.hasPrefix("/^src/") {
-        let rest = path.dropFirst("/^src/".count)
-        candidates = ([root] + packageDirectories).map { $0 + "/" + rest }
-    } else if path.hasPrefix("/^wt/") {
-        candidates = [root + "/" + path.dropFirst("/^wt/".count)]
-    } else {
-        candidates = [path]
-    }
-    return candidates.first { FileManager.default.fileExists(atPath: $0) }
-}
-
 struct Property {
     let name: String
     let file: String
@@ -57,19 +50,24 @@ struct Property {
 let library = try await IndexStoreLibrary.at(dylibPath: indexStoreLibraryPath())
 let store = try library.indexStore(at: URL(filePath: storeArgument))
 
-// 同じファイルを何度もビルドすると、古い単位も残る。ファイルごとに一番新しい単位だけを読む。古い単位の読み取りで、消したあとのプロパティを使ったことにしないため
+// 同じファイルを何度もビルドすると、古い単位も残る。ファイルごとに一番新しい単位だけを読む。古い単位の読み取りで、消したあとのプロパティを使ったことにしないため。
+// コンパイルキャッシュを使うビルドは、ファイルをキャッシュから戻したとき、その単位を書き直さない。単位が今の中身のものか分からないので、読まない。単位に書かれるファイルの場所の頭が`/^src`などに置き換わっているので（Config/Cache.xcconfig）、sourcesのどれとも一致しない。
 var latestUnits: [String: (date: Date, name: String)] = [:]
 try store.unitNames(sorted: false).forEach { unitName throws in
     let unit = try store.unit(named: unitName)
-    guard unit.hasMainFile, let file = resolve(unit.mainFile.string) else { return .continue }
-    guard sourceDirectories.contains(where: { file.hasPrefix($0) }) else { return .continue }
+    guard unit.hasMainFile, let file = location(unit.mainFile.string), sources.contains(file) else { return .continue }
     if latestUnits[file].map({ $0.date < unit.modificationDate }) ?? true {
         latestUnits[file] = (unit.modificationDate, unitName.string)
     }
     return .continue
 }
-guard !latestUnits.isEmpty else {
-    FileHandle.standardError.write(Data("error: \(storeArgument)に、アプリのソースのインデックスがない。先にmake buildする\n".utf8))
+// 1つでも今の中身の単位がないと、使わないプロパティを見逃したり、使っているプロパティを違反に挙げたりする。
+let outdated = try sources.filter { file in
+    guard let unit = latestUnits[file], let modified = try FileManager.default.attributesOfItem(atPath: file)[.modificationDate] as? Date else { return true }
+    return unit.date < modified
+}
+guard outdated.isEmpty else {
+    FileHandle.standardError.write(Data("error: \(outdated.count)個のソースのインデックスが、今の中身のものではない（\(outdated.sorted()[0])など）。make index-lintで、ビルドから走らせる\n".utf8))
     exit(2)
 }
 
@@ -115,7 +113,7 @@ for record in records {
 }
 
 guard !readTypes.isEmpty else {
-    FileHandle.standardError.write(Data("error: \(storeArgument)に、読む型（AppearanceReads）に適合した型のインデックスがない。先にmake buildする\n".utf8))
+    FileHandle.standardError.write(Data("error: \(storeArgument)に、読む型（AppearanceReads）に適合した型のインデックスがない。make index-lintで、ビルドから走らせる\n".utf8))
     exit(2)
 }
 

@@ -87,8 +87,16 @@ type Request struct {
 	Step string `json:"step,omitempty"`
 	// 中身と一緒に送る、.gitignoreの対象のパス。走り終えたら作業コピーから消す
 	Include []string `json:"include,omitempty"`
-	// コマンドが作る、.gitignoreの対象のパス。走らせる前に消しておき、作られたものを返す
+	// コマンドが作る、.gitignoreの対象のパスかglob。走らせる前に消しておき、作られたものを返す
 	Output []string `json:"output,omitempty"`
+	// ビルドが通ったら返す、ビルドの結果のパスかglob。差分ビルドに使うので、走らせる前に消さず、作り直されたかをForgetBundlesで見分ける
+	Products []string `json:"products,omitempty"`
+	// Productsと一緒に、テストもビルドする
+	Tests bool `json:"tests,omitempty"`
+	// 端末で走るテストのアプリのbundle ID。アプリの一時フォルダーに、この回に書かれたファイルを、TestFilesに入れて返す
+	TestApp string `json:"testApp,omitempty"`
+	// ビルドが書いたインデックスを読むので、コンパイルキャッシュを使わせない
+	ReadsIndex bool `json:"readsIndex,omitempty"`
 	// 前の依頼が残したビルドを、ビルドせずに使うことのあるコマンド
 	ReusesBuild bool `json:"reusesBuild,omitempty"`
 	// 中身を信用しない。資格情報とほかの作業コピーを読めないsandboxの中で走らせる
@@ -112,8 +120,10 @@ type Request struct {
 	// 接続が切れた回のID。先に止める
 	Supersedes string        `json:"supersedes,omitempty"`
 	Limit      time.Duration `json:"limit"`
-	KeepApp    bool          `json:"keepApp,omitempty"`
 }
+
+// TestFiles は、テストが書いたファイルを入れるフォルダー。
+const TestFiles = "DerivedData/test-files"
 
 type EventName string
 
@@ -127,10 +137,11 @@ const (
 	EventNeed EventName = "need"
 	// Includeの中身を送るよう頼む
 	EventInclude EventName = "include"
-	// 続けて、Outputの中身を送る
-	EventOutput EventName = "output"
-	EventStep   EventName = "step"
-	EventDone   EventName = "done"
+	// 続けて、頼まれたOutputか、Productsの中身を送る
+	EventOutput   EventName = "output"
+	EventProducts EventName = "products"
+	EventStep     EventName = "step"
+	EventDone     EventName = "done"
 	// sandboxの中の頼んだ側へ。手元の枠を取ったので、自分で走らせてよい
 	EventLocal EventName = "local"
 )
@@ -141,10 +152,11 @@ type Event struct {
 	Xcode string `json:"xcode,omitempty"`
 	// accepted
 	Slot string `json:"slot,omitempty"`
-	Sim  string `json:"sim,omitempty"`
+	// 端末の名前、機種、OSのバージョン
+	Sim string `json:"sim,omitempty"`
 	// need
 	Trees []string `json:"trees,omitempty"`
-	// output。頼まれたもののうち、作られたもの
+	// output、products。続けて送るもの
 	Output []string `json:"output,omitempty"`
 	// refused、step、done（走らせられなかった理由）
 	Text string `json:"text,omitempty"`

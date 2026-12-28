@@ -12,11 +12,17 @@ type Process struct {
 	Name string
 	// Ctrl-Zなどで止まっている
 	Stopped bool
+	// 起動した時刻の、秒とマイクロ秒
 	started [2]uint64
 }
 
 // Same は、同じプロセスかを返す。
 func (p Process) Same(other Process) bool { return p.PID == other.PID && p.started == other.started }
+
+// Started は、起動した時刻を返す。
+func (p Process) Started() time.Time {
+	return time.Unix(int64(p.started[0]), int64(p.started[1])*int64(time.Microsecond))
+}
 
 func (p Process) running() bool {
 	now, found := FindProcess(p.PID)

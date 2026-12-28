@@ -5,12 +5,15 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"scia.tools/internal/agentshim"
+	"scia.tools/internal/commandtest"
 	"scia.tools/internal/testdispatch"
 	"strings"
 	"testing"
 )
 
 func TestSessionGetsTheCommandsOfMain(t *testing.T) {
+	commandtest.OpenSources(t)
 	dir, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -114,7 +117,8 @@ func TestSessionGetsTheCommandsOfMain(t *testing.T) {
 	execute("git", "-c", "user.name=x", "-c", "user.email=x@example.invalid", "commit", "-qam", "x")
 	execute("git", "branch", "-qf", "main", "HEAD")
 	start()
-	if got := execute("ls", bin); got != "added\nswift\nswiftc\nxcrun" {
+	want := append([]string{"added"}, agentshim.ShellCommands[1:]...)
+	if got := execute("ls", bin); got != strings.Join(want, "\n") {
 		t.Fatalf("commands: %s", got)
 	}
 }

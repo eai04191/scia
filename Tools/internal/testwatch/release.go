@@ -23,32 +23,42 @@ type Stall struct {
 	since   time.Time
 }
 
-// Exceeds は、同じテストのプロセスが、limitより長く続いているかを返す。
+// Exceeds は、同じテストのプロセスが、limitより長く続いているかを返す。前に見たものが、起動したswift testを失って動き続けていれば止める。
 func (s *Stall) Exceeds(limit time.Duration, now time.Time) bool {
-	running := slices.DeleteFunc(tool.Descendants(os.Getpid()), func(p tool.Process) bool {
-		return p.Name != "swiftpm-testing-helper" && p.Name != "xctest"
-	})
+	running := testsIn(tool.Descendants(os.Getpid()))
 	if !slices.EqualFunc(running, s.running, tool.Process.Same) {
+		tool.Kill(alive(slices.DeleteFunc(s.running, func(p tool.Process) bool { return slices.ContainsFunc(running, p.Same) })))
 		s.running, s.since = running, now
 	}
 	return len(running) > 0 && now.Sub(s.since) >= limit
 }
 
-// processes は、最後に見たテストのプロセスと、そこから起動されたものを返す。
-func (s *Stall) processes() []tool.Process {
-	found := slices.Clone(s.running)
-	for _, process := range s.running {
-		for _, child := range tool.Descendants(process.PID) {
-			if !slices.ContainsFunc(found, child.Same) {
-				found = append(found, child)
+// testsIn は、processesのうち、パッケージのテストを動かすものを返す。
+func testsIn(processes []tool.Process) []tool.Process {
+	return slices.DeleteFunc(processes, func(p tool.Process) bool {
+		return p.Name != "swiftpm-testing-helper" && p.Name != "xctest"
+	})
+}
+
+// alive は、まだ動いているテストのプロセスと、そこから起動されたものを返す。
+func alive(tests []tool.Process) []tool.Process {
+	var found []tool.Process
+	for _, test := range tests {
+		// 終わったプロセスのPIDは、ほかのプロセスに使い回される。
+		if now, running := tool.FindProcess(test.PID); !running || !now.Same(test) {
+			continue
+		}
+		for _, process := range append([]tool.Process{test}, tool.Descendants(test.PID)...) {
+			if !slices.ContainsFunc(found, process.Same) {
+				found = append(found, process)
 			}
 		}
 	}
 	return found
 }
 
-// Stop は、最後に見たテストのプロセスがまだ動いていれば止める。swift testはこのプロセスを別のプロセスグループで起動するので、swift testが終わっても残ることがある。
-func (s *Stall) Stop() { tool.Kill(s.processes()) }
+// Stop は、テストを動かすプロセスが残っていれば止める。swift testはこのプロセスを別のプロセスグループで起動するので、swift testが終わっても残ることがある。前に見に行ったあとに起動されて、すぐに親を失ったものは、s.runningにない。
+func (s *Stall) Stop() { tool.Kill(alive(append(testsIn(tool.Orphans()), s.running...))) }
 func (s *Stall) dumpAndStop(root string, process *os.Process) {
 	fmt.Println("::group::固まったテストのプロセス")
 	for _, line := range strings.Split(output("ps", "-axo", "pid,ppid,state,%cpu,rss,etime,command"), "\n") {
@@ -57,7 +67,7 @@ func (s *Stall) dumpAndStop(root string, process *os.Process) {
 		}
 	}
 	fmt.Println("::endgroup::")
-	for _, test := range s.processes() {
+	for _, test := range alive(s.running) {
 		fmt.Printf("::group::sample %d\n", test.PID)
 		data, _ := exec.Command("sample", strconv.Itoa(test.PID), "3", "-mayDie").CombinedOutput()
 		inside := false

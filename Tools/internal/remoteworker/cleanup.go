@@ -22,6 +22,8 @@ const (
 	projectOutputLimit = 2 << 30
 	// 走らせる前に空けておく大きさ。空の作業コピーでアプリとテストをビルドすると、5GBほど使う。
 	minimumFree = 10 << 30
+	// 共有するコンパイルのキャッシュの上限。超えると、使っている中身を新しい世代に移し始め、それも超えたら古い世代を消すので、ディスクではこの2倍まで使う。1回のビルドの分は0.6GBほど
+	cacheLimit = "3G"
 	// ほかのプロジェクトの作業コピーを、枠ごとに残す数
 	projectLimit = 2
 	// 作業コピーの大きさを測るのに1秒あまりかかり、その間は枠が空かない。回のたびには測らない。
@@ -149,7 +151,7 @@ func freeSpace(path string) (int64, error) {
 	return int64(stat.Bavail) * int64(stat.Bsize), nil
 }
 
-// ensureSpace は、空きが足りなければ、使っていない枠のビルドの結果とほかのプロジェクトの作業コピーを、長く使っていない枠から消す。
+// ensureSpace は、空きが足りなければ、使っていない作業コピーのビルドの結果とほかのプロジェクトの作業コピーを、長く使っていない枠から消す。mainへの取り込みの作業コピーは最後にする。
 func (w *worker) ensureSpace(minimum int64) error {
 	enough := func() bool {
 		free, err := freeSpace(w.home)
@@ -158,28 +160,38 @@ func (w *worker) ensureSpace(minimum int64) error {
 	if enough() {
 		return nil
 	}
+	// mainを取り込んでいないbranchの入口が受け取れなかったアプリ。ビルドしたばかりのものは、まだ受け取っている途中かもしれない。
+	prune(w.base("apps"), time.Hour)
+	// 枠のロックを取れる間だけ、その作業コピーに触れる。
+	type idle struct{ lock, root, projects string }
+	var copies []idle
 	slots := allSlots(w.request.Sims)
 	slices.SortStableFunc(slots, func(a, b slot) int { return w.slotState(a).Used.Compare(w.slotState(b).Used) })
 	for _, s := range slots {
-		if s.name == w.slot.name {
-			continue
-		}
-		lock, err := tool.Lock(context.Background(), w.base(s.name+".lock"), 0)
-		if err != nil {
-			continue
-		}
-		_ = os.RemoveAll(w.projects(s.name))
 		root := w.base(s.name)
 		if s.kind == remotejob.SlotDevice {
 			root = w.base(fmt.Sprintf("tree-%d", s.number))
 		}
-		for _, path := range buildOutputs(root) {
-			_ = os.RemoveAll(path)
+		if s.name != w.slot.name {
+			copies = append(copies, idle{s.name, root, w.projects(s.name)})
 		}
-		lock.Close()
+	}
+	copies = append(copies, idle{lock: "tree-queue", root: w.base("tree-queue")})
+	for _, c := range copies {
 		if enough() {
 			return nil
 		}
+		lock, err := tool.Lock(context.Background(), w.base(c.lock+".lock"), 0)
+		if err != nil {
+			continue
+		}
+		for _, path := range append(buildOutputs(c.root), c.projects) {
+			_ = os.RemoveAll(path)
+		}
+		lock.Close()
+	}
+	if enough() {
+		return nil
 	}
 	free, err := freeSpace(w.home)
 	if err != nil {

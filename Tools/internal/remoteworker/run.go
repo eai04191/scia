@@ -1,6 +1,7 @@
 package remoteworker
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -41,7 +42,7 @@ func (w *worker) receiveRequest() error {
 	if len(r.Command) == 0 || r.Limit <= 0 {
 		return fmt.Errorf("invalid request")
 	}
-	for _, path := range slices.Concat([]string{filepath.Join(".", r.Dir)}, r.Include, r.Output) {
+	for _, path := range slices.Concat([]string{filepath.Join(".", r.Dir)}, r.Include, r.Output, r.Products) {
 		if !filepath.IsLocal(path) {
 			return fmt.Errorf("invalid path: %q", path)
 		}
@@ -203,9 +204,6 @@ func (w *worker) execute() (remotejob.Event, error) {
 	case remotejob.ReportCore:
 		done.Code, err = w.printCore(code)
 	case remotejob.ReportSummary:
-		if code == 0 && w.request.KeepApp {
-			w.keepApp()
-		}
 		err = w.printLog()
 	default:
 		done.Changed, err = w.sendChanges(code == 0)
@@ -213,7 +211,16 @@ func (w *worker) execute() (remotejob.Event, error) {
 	if err == nil {
 		err = w.sendOutput()
 	}
+	if err == nil && (done.Code == 0 || w.startedTests()) {
+		err = w.sendProducts()
+	}
 	return done, err
+}
+
+// startedTests は、端末のテストを走らせ始めたかを返す。テストが落ちた回でも、アプリのビルドは通っている。
+func (w *worker) startedTests() bool {
+	data, err := os.ReadFile(w.log)
+	return err == nil && w.request.TestApp != "" && bytes.Contains(data, []byte("\nTesting started"))
 }
 
 // sendChanges は、コマンドが書き換えたファイルを差分で返す。
@@ -234,15 +241,4 @@ func (w *worker) sendChanges(succeeded bool) (int, error) {
 	cmd.Stdout = w.conn.Writer(remotejob.KindPatch)
 	cmd.Stderr = os.Stderr
 	return count, tool.WaitContext(w.ctx, cmd)
-}
-
-// keepApp は、確かめた中身のアプリを、手元が受け取りに来るまで残す。
-func (w *worker) keepApp() {
-	checked := filepath.Join(w.copy.root, "DerivedData/checked")
-	if !exists(checked) {
-		return
-	}
-	if err := run(w.ctx, "cp", "-Rc", checked, w.base("apps", w.request.ID)); err != nil {
-		fmt.Fprintln(os.Stderr, err)
-	}
 }

@@ -3,8 +3,10 @@ package buildcommand
 import (
 	"maps"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
+	"scia.tools/internal/shelltext"
 	"slices"
 	"strings"
 )
@@ -19,7 +21,9 @@ const (
 	Remote
 	// 別のMacで走らせる長い検証。Makefileが自分で入口を呼ぶ
 	Dispatched
-	// 署名、手元の端末、手元のビルドの結果が要るので、本物のswiftとxcodebuildでこのMacで走らせる
+	// 手元の端末を使う。コンパイルだけを別のMacで済ませ、残りをこのMacで走らせる
+	Routed
+	// 手元にしかない証明書で署名するので、本物のxcodebuildでこのMacで走らせる
 	Here
 	// ほかのターゲットや入口が走らせるもの。直接は打たない
 	Internal
@@ -30,25 +34,42 @@ type Goal struct {
 	Place Place
 	// 走らせると書き出す、.gitignoreの対象のファイル。別のMacで走らせたら受け取る
 	Output []string
+	// ビルドの結果。別のMacで走らせたら受け取る
+	Products []string
+	// 先に走らせたビルドの結果を読む。別のMacに残っているのはほかの依頼のビルドかもしれないので、同じ依頼の中でビルドする
+	ReadsBuild bool
+	// ビルドの結果のうち、インデックスを読む。コンパイルキャッシュから戻したファイルのものは、前の中身のまま残る
+	ReadsIndex bool
 	// Internalのターゲットの代わりに打つもの
 	Instead string
 }
 
-// goals は、Sciaのターゲットのうち、コンパイルするもの。ここにないターゲットは、コンパイルしないものとして扱う。
+// DerivedDataは、変数DERIVED_DATAで変えられる。
+const derivedData = "DerivedData"
+
+var app = []string{derivedData + "/Build/Products/Debug-iphonesimulator/Scia.app"}
+
+// goals は、Sciaのターゲットのうち、コンパイルするもの。ここにないターゲットの扱いは、Discoverが決める。
 var goals = map[string]Goal{
 	"lint": {Place: Remote}, "test-lint": {Place: Remote},
 	"setting-keys": {Place: Remote}, "proto": {Place: Remote}, "check-proto": {Place: Remote},
-	"menu-editor": {Place: Remote, Output: []string{"DerivedData/menu-editor.html"}},
+	"menu-editor": {Place: Remote, Output: []string{derivedData + "/menu-editor.html"}},
 	"test-core":   {Place: Remote}, "test-memory-cache": {Place: Remote}, "test-release": {Place: Remote},
 
 	"check": {Place: Dispatched}, "test": {Place: Dispatched}, "check-test": {Place: Dispatched},
 
-	"build": {Place: Here}, "warnings": {Place: Here}, "strings": {Place: Here}, "check-strings": {Place: Here}, "index-lint": {Place: Here}, "build-release-strict": {Place: Here},
-	"scenario-build": {Place: Here}, "scenario-setup": {Place: Here}, "scenario-reset": {Place: Here}, "scenario-run": {Place: Here},
-	"promo": {Place: Here}, "readme-screenshots": {Place: Here}, "archive": {Place: Here}, "testflight": {Place: Here},
+	"build": {Place: Remote, Products: app}, "warnings": {Place: Remote, Products: app}, "strings": {Place: Remote, Products: app},
+	"check-strings": {Place: Remote, Products: app, ReadsBuild: true}, "index-lint": {Place: Remote, Products: app, ReadsBuild: true, ReadsIndex: true},
+	"build-release-strict": {Place: Remote, Products: []string{derivedData + "/release-strict/Build/Products/Release-iphonesimulator/Scia.app"}},
 
-	"check-here": {Place: Internal, Instead: "check"}, "check-steps": {Place: Internal, Instead: "check"}, "check-test-here": {Place: Internal, Instead: "check-test"},
-	"test-here": {Place: Internal, Instead: "test"}, "test-on-sim": {Place: Internal, Instead: "test"}, "test-core-here": {Place: Internal, Instead: "test-core"},
+	"scenario-build": {Place: Routed}, "scenario-setup": {Place: Routed}, "scenario-reset": {Place: Routed}, "scenario-run": {Place: Routed},
+	"promo": {Place: Routed}, "readme-screenshots": {Place: Routed},
+
+	"archive": {Place: Here}, "testflight": {Place: Here},
+
+	"check-here": {Place: Internal, Instead: "check", ReadsIndex: true}, "check-steps": {Place: Internal, Instead: "check", ReadsIndex: true}, "check-test-here": {Place: Internal, Instead: "check-test", ReadsIndex: true},
+	"test-here":   {Place: Internal, Instead: "test", Output: []string{derivedData + "/Logs/Test/*.xcresult"}, Products: app},
+	"test-on-sim": {Place: Internal, Instead: "test"}, "test-core-here": {Place: Internal, Instead: "test-core"},
 }
 
 // GoalNamed は、ターゲットの扱いを返す。
@@ -62,9 +83,16 @@ func GoalNamed(name string) Goal {
 // CompilingGoals は、コンパイルするターゲットの名前を返す。
 func CompilingGoals() []string { return slices.Sorted(maps.Keys(goals)) }
 
-// ToolCompiles は、Tools/runの呼び出しが、中でswiftかxcodebuildにコンパイルさせるかを返す。
-func ToolCompiles(args []string) bool {
-	return len(args) > 0 && slices.Contains([]string{"scia-lint-tool", "proto", "system-ui-check", "promo-record", "readme-screenshots"}, args[0])
+// 手元の端末を使うTools/runのコマンドと、代わりに打つmakeのターゲット
+var deviceTools = map[string]string{"system-ui-check": "test", "promo-record": "promo", "readme-screenshots": "readme-screenshots"}
+
+// Tool は、Tools/runの呼び出しが、中でswiftかxcodebuildにコンパイルさせるかを返す。手元の端末を使うものでは、代わりに打つmakeのターゲットも返す。
+func Tool(args []string) (compiles bool, target string) {
+	if len(args) == 0 {
+		return false, ""
+	}
+	target, found := deviceTools[args[0]]
+	return found || args[0] == "scia-lint-tool" || args[0] == "proto", target
 }
 
 // Make は、makeの呼び出し。
@@ -76,6 +104,8 @@ type Make struct {
 	Goals     []string
 	// 何も走らせない呼び出しか、ほかのMakefileを使う呼び出し
 	other bool
+	// 表にないターゲットのうち、走らせるとコンパイルするもの
+	discovered map[string]Place
 }
 
 var (
@@ -153,15 +183,152 @@ func (m Make) Value(name string) string {
 	return os.Getenv(name)
 }
 
+// NoShell は、Makefileに書かれたコマンドを1つも走らせないための、makeの引数。--dry-runだけでは、+の付いた行、$(MAKE)を使う行、$(shell …)が走る。
+const NoShell = "SHELL=/usr/bin/true"
+
+// Discover は、表にないターゲットをどこで走らせるかを、directoryのMakefileで走るコマンドから決めて返す。ほかのbranchで足したばかりのターゲットは、まだ表にない。
+func (m Make) Discover(directory string) Make {
+	m.discovered = map[string]Place{}
+	for _, name := range m.Goals {
+		if _, listed := goals[name]; !listed && GoalNamed(name).Place == Plain {
+			m.discovered[name] = m.placeOfCommands(directory, name, nil)
+		}
+	}
+	return m
+}
+
+// placeOfCommands は、ターゲットnameが走らせるコマンドから、どこで走らせるかを返す。callersは、これを走らせるターゲットの、Makefileの場所と名前。
+func (m Make) placeOfCommands(directory, name string, callers []string) Place {
+	root := m.Root(directory)
+	self := filepath.Join(root, name)
+	if slices.Contains(callers, self) {
+		return Plain
+	}
+	cmd := exec.Command("make", slices.Concat([]string{"--dry-run"}, m.Options, m.Variables, []string{NoShell, name})...)
+	cmd.Dir = root
+	out, err := cmd.Output()
+	if err != nil {
+		// 理由は、走らせたときにmakeが出す。
+		return Plain
+	}
+	place := Plain
+	for _, c := range shelltext.Commands(string(out), root) {
+		switch placeOfCommand(c, slices.Concat(callers, []string{self})) {
+		case Remote:
+			return Remote
+		case Routed:
+			place = Routed
+		}
+	}
+	return place
+}
+
+func placeOfCommand(c shelltext.Command, callers []string) Place {
+	name, args := Resolve(c.Name(), c.Words[1:])
+	if name == "make" {
+		nested := ParseMake(args)
+		for _, goal := range nested.Goals {
+			place := GoalNamed(goal).Place
+			if place == Plain || place == Internal {
+				// 中で呼ばれるmakeが走らせるコマンドは、出力にない。
+				place = nested.placeOfCommands(c.Directory, goal, callers)
+			}
+			if place == Remote || place == Routed {
+				return place
+			}
+		}
+	}
+	compiles, target := MayCompile(name, args), ""
+	if strings.HasSuffix(c.Words[0], "Tools/run") {
+		compiles, target = Tool(args)
+	}
+	switch {
+	case !compiles:
+		return Plain
+	case name == "xcodebuild" || target != "":
+		return Routed
+	}
+	return Remote
+}
+
+// Goal は、ターゲットの扱いを返す。
+func (m Make) Goal(name string) Goal {
+	if place := m.discovered[name]; place != Plain {
+		return Goal{Place: place}
+	}
+	return GoalNamed(name)
+}
+
+// Discovered は、表にないのに走らせるとコンパイルするターゲットを返す。
+func (m Make) Discovered() []string {
+	return slices.DeleteFunc(slices.Clone(m.Goals), func(name string) bool { return m.discovered[name] == Plain })
+}
+
 // Arguments は、同じ場所で呼び直すときに渡す引数を返す。
 func (m Make) Arguments() []string { return slices.Concat(m.Options, m.Variables, m.Goals) }
+
+// NeedsDevice は、端末か署名が要り、別のMacの端末のない枠では走らせられないターゲットがあれば、その名前を返す。
+func (m Make) NeedsDevice() string {
+	for _, name := range m.Goals {
+		if place := GoalNamed(name).Place; place == Routed || place == Here || name == "test" || name == "check-test" {
+			return name
+		}
+	}
+	return ""
+}
+
+// Rebuilt は、前の依頼のビルドの結果を読むターゲットの前に、ビルドを足して返す。
+func (m Make) Rebuilt() Make {
+	reads := slices.IndexFunc(m.Goals, func(name string) bool { return GoalNamed(name).ReadsBuild })
+	if reads < 0 {
+		return m
+	}
+	if !slices.ContainsFunc(m.Goals[:reads], func(name string) bool { return slices.Contains([]string{"build", "warnings", "strings"}, name) }) {
+		m.Goals = slices.Insert(slices.Clone(m.Goals), reads, "build")
+	}
+	// 並べて走らせると、ビルドを待たずに読む。
+	m.Options = slices.DeleteFunc(slices.Clone(m.Options), func(option string) bool {
+		return strings.HasPrefix(option, "-j") || strings.HasPrefix(option, "--jobs")
+	})
+	return m
+}
+
+// ReadsIndex は、ビルドが書いたインデックスを読むターゲットがあるかを返す。
+func (m Make) ReadsIndex() bool {
+	return slices.ContainsFunc(m.Goals, func(name string) bool { return GoalNamed(name).ReadsIndex })
+}
+
+// Files は、走らせると書き出すファイルと、ビルドの結果のパスを返す。
+func (m Make) Files() (output, products []string) {
+	directory := m.Value("DERIVED_DATA")
+	if directory == "" {
+		directory = derivedData
+	}
+	located := func(paths []string) []string {
+		var moved []string
+		for _, path := range paths {
+			moved = append(moved, filepath.Join(directory, strings.TrimPrefix(path, derivedData)))
+		}
+		return moved
+	}
+	for _, name := range m.Goals {
+		goal := GoalNamed(name)
+		output = append(output, located(goal.Output)...)
+		for _, path := range located(goal.Products) {
+			if !slices.Contains(products, path) {
+				products = append(products, path)
+			}
+		}
+	}
+	return output, products
+}
 
 // Place は、並んだターゲットのうち最初のものを、どこで走らせるかを返す。
 func (m Make) Place() Place {
 	if len(m.Goals) == 0 {
 		return Plain
 	}
-	return GoalNamed(m.Goals[0]).Place
+	return m.Goal(m.Goals[0]).Place
 }
 
 // Internal は、直接は打たないターゲットがあれば、その名前と、代わりに打つターゲットを返す。
@@ -178,7 +345,7 @@ func (m Make) Internal() (name, instead string) {
 func (m Make) Parts() []Make {
 	var parts []Make
 	for _, name := range m.Goals {
-		if last := len(parts) - 1; last >= 0 && parts[last].Place() == GoalNamed(name).Place && parts[last].Place() != Dispatched {
+		if last := len(parts) - 1; last >= 0 && parts[last].Place() == m.Goal(name).Place && parts[last].Place() != Dispatched {
 			parts[last].Goals = append(parts[last].Goals, name)
 			continue
 		}
@@ -189,21 +356,32 @@ func (m Make) Parts() []Make {
 	return parts
 }
 
-// Places は、directoryで呼ぶと走る、Sciaのターゲットの扱いを返す。Sciaの外での呼び出しと、何も走らせない呼び出しでは空を返す。
-func (m Make) Places(directory string) []Place {
+// Root は、directoryで呼んだときに、Makefileを読む場所を返す。
+func (m Make) Root(directory string) string {
 	if filepath.IsAbs(m.Directory) {
-		directory = m.Directory
-	} else {
-		directory = filepath.Join(directory, m.Directory)
+		return m.Directory
 	}
-	if m.other || !IsScia(directory) {
+	return filepath.Join(directory, m.Directory)
+}
+
+// Routes は、directoryで呼ぶと走るもののうち、コンパイルするSciaのターゲットの名前を返す。Sciaの外での呼び出しと、何も走らせない呼び出しでは空を返す。
+func (m Make) Routes(directory string) []string {
+	if m.other || !IsScia(m.Root(directory)) {
 		return nil
 	}
-	var places []Place
-	for _, name := range m.Goals {
-		places = append(places, GoalNamed(name).Place)
-	}
-	return places
+	m = m.Discover(directory)
+	return slices.DeleteFunc(slices.Clone(m.Goals), func(name string) bool { return m.Goal(name).Place == Plain })
+}
+
+// HasGoal は、directoryのMakefileに、ターゲットnameがあるかを返す。Makefileを読めなければ、makeに理由を出させるために真を返す。
+func HasGoal(directory, name string) bool {
+	data, err := os.ReadFile(filepath.Join(directory, "Makefile"))
+	return err != nil || regexp.MustCompile(`(?m)^`+regexp.QuoteMeta(name)+`:`).Match(data)
+}
+
+// SelectsTests は、端末かテストを選んだmake testとmake check-testかを返す。
+func (m Make) SelectsTests(name string) bool {
+	return (name == "test" || name == "check-test") && m.Value("SIM")+m.Value("ONLY") != ""
 }
 
 // IsScia は、dirがSciaのリポジトリか、その複製のいちばん上かを返す。

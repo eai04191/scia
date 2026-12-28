@@ -3,11 +3,12 @@ package buildcommand
 
 import (
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 )
 
-// Resolve は、xcrun経由の呼び出しを、xcrunが起動するコマンドの名前と引数にする。swift-buildのように、swiftのサブコマンドの本体を呼ぶものは、swiftの呼び出しにする。
+// Resolve は、xcrun経由の呼び出しを、xcrunが起動するコマンドの名前と引数にする。swift-buildのように、swiftのサブコマンドの本体を呼ぶものは、swiftの呼び出しにする。コンパイラーの本体を呼ぶものは、swiftcの呼び出しにする。
 func Resolve(name string, args []string) (string, []string) {
 	if name == "xcrun" {
 		name, args = xcrunTool(args)
@@ -15,6 +16,9 @@ func Resolve(name string, args []string) (string, []string) {
 	}
 	if subcommand, found := strings.CutPrefix(name, "swift-"); found && slices.Contains(swiftSubcommands, subcommand) {
 		return "swift", append([]string{subcommand}, args...)
+	}
+	if name == "swift-frontend" || (name == "swift" && len(args) > 0 && args[0] == "-frontend") {
+		return "swiftc", args
 	}
 	return name, args
 }
@@ -26,12 +30,23 @@ func Compiles(name string, args []string) bool {
 	switch name {
 	case "swift":
 		return len(args) > 0 && swiftCompiles(args[0], args[1:])
-	case "swiftc", "swift-frontend":
+	case "swiftc":
 		return swiftcCompiles(args)
 	case "xcodebuild":
 		return xcodebuildCompiles(args)
 	}
 	return false
+}
+
+// シェルが展開すると、2つ以上のファイルになりうる引数
+var manyFiles = regexp.MustCompile(`\$[@*]|\$\{[@*]\}|\$\{\w+\[[@*]\]\}|\$\((?:[^()]|\([^()]*\))*\.swift|[*?{].*\.swift$`)
+
+// MayCompile は、シェルが展開する前の文面にある呼び出しが、展開するとCompilesになりうるかを返す。
+func MayCompile(name string, args []string) bool {
+	if name == "swiftc" {
+		return slices.ContainsFunc(args, manyFiles.MatchString) || swiftcCompiles(strings.Fields(strings.Join(args, " ")))
+	}
+	return Compiles(name, args)
 }
 func swiftCompiles(subcommand string, args []string) bool {
 	switch subcommand {
@@ -97,10 +112,6 @@ func swiftcCompiles(args []string) bool {
 		case strings.HasPrefix(arg, "@"), strings.HasSuffix(arg, "filelist"):
 			return true
 		case strings.HasSuffix(arg, ".swift") && (i == 0 || args[i-1] != "-o"):
-			// 展開する前の文面を読むhookでは、1つの引数が2つ以上のファイルになる。
-			if strings.ContainsAny(arg, "*?{") {
-				return true
-			}
 			sources++
 		}
 	}

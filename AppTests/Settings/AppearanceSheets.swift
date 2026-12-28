@@ -7,7 +7,7 @@ import UIKit
 
 /// 「外観」の「投稿」のすべての項目と選択肢について、変更前後のサンプル行にハイライトバーを重ねて画像に並べる。
 /// ハイライト位置が実際に変わった部分と合っているか、切り替えて表示が崩れないかを、人が目視で確認するためのもの。
-/// 確認するときだけ、`TEST_RUNNER_SCIA_APPEARANCE_SHEETS=1`を付けて実行する。画像はテストを実行したアプリの一時ディレクトリのAppearanceSheetsに出力する。
+/// 確認するときだけ、`TEST_RUNNER_SCIA_APPEARANCE_SHEETS=1`を付けて実行する。画像はテストを実行したアプリの一時ディレクトリのAppearanceSheetsに出力し、別のMacで走らせた回では`DerivedData/test-files/AppearanceSheets`に届く。
 @Suite(.scratch, .failureState)
 @MainActor
 struct AppearanceSheets {

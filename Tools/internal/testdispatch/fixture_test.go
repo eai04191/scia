@@ -8,10 +8,14 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"scia.tools/internal/agentshim"
+	"scia.tools/internal/checkstamp"
+	"scia.tools/internal/commandtest"
 	"scia.tools/internal/remotejob"
 	"scia.tools/internal/tool"
 	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -23,6 +27,14 @@ var entryBinary, workerBinary, shimBinary string
 func TestMain(m *testing.M) {
 	if len(os.Args) > 1 && os.Args[1] == "fixture-ssh" {
 		sshFixture()
+	}
+	if len(os.Args) > 1 && os.Args[1] == "fixture-tree" {
+		tree, err := checkstamp.Tree()
+		if err != nil {
+			panic(err)
+		}
+		fmt.Println(tree)
+		os.Exit(0)
 	}
 	// 差し替えるコマンドのフォルダーがPATHに残っていると、起動した入口が、その共有の.gitの順番待ちに並ぶ。
 	if _, err := agentshim.LeaveShell(); err != nil {
@@ -69,6 +81,15 @@ func sshFixture() {
 		panic(err)
 	}
 	go func() {
+		// workerへの依頼を、cutに書いたバイト数だけ送ったところで、1回だけ接続を切る。
+		cut := filepath.Join(fixture, "cut")
+		if data, err := os.ReadFile(cut); err == nil && strings.HasSuffix(os.Args[len(os.Args)-1], " job") {
+			size, _ := strconv.ParseInt(string(data), 10, 64)
+			if _, err := io.CopyN(stdin, os.Stdin, size); err == nil {
+				_ = os.Remove(cut)
+				disconnect("client_loop: send disconnect: Broken pipe")
+			}
+		}
 		_, _ = io.Copy(stdin, os.Stdin)
 		stdin.Close()
 	}()
@@ -121,6 +142,7 @@ const fixtureConfig = "SCIA_REMOTE_HOST=runner\nSCIA_REMOTE_KEY=key\nSCIA_REMOTE
 func newFixture(t *testing.T) fixture {
 	t.Helper()
 	t.Parallel()
+	commandtest.OpenSources(t)
 	dir, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -134,12 +156,21 @@ func newFixture(t *testing.T) fixture {
 	script(t, filepath.Join(bin, "ssh"), `exec "`+test+`" fixture-ssh "$@"`)
 	script(t, filepath.Join(bin, "go"), `while [ "$1" != -o ]; do shift; done
 mkdir -p "$(dirname "$2")" && cp "$FIXTURE_BINARIES/$(basename "$3")" "$2"`)
-	script(t, filepath.Join(bin, "make"), `echo "$PWD $*" >> "$FIXTURE/make-run"
+	// アプリの代わりは、どの中身からビルドしたかが分かるもの。
+	script(t, filepath.Join(bin, "make"), `[ "$1" != --dry-run ] || exit 0
+echo "$PWD $*" >> "$FIXTURE/make-run"
+products=DerivedData/Build/Products/Debug-iphonesimulator
+for goal in "$@"; do case "$goal" in build | warnings | strings) mkdir -p $products/Scia.app && cp project.yml $products/Scia.app/Info.plist ;; esac; done
 [ ! -e "$FIXTURE/make" ] || . "$FIXTURE/make"`)
 	script(t, filepath.Join(bin, "caffeinate"), `shift; exec "$@"`)
 	script(t, filepath.Join(bin, "pmset"), `cat "$FIXTURE/power" 2>/dev/null || echo "Now drawing from 'AC Power'"`)
-	script(t, filepath.Join(bin, "xcodebuild"), `echo "Build version FIXTURE"`)
-	f.set("xcrun", `[ "$2" != list ] || echo '{"devices":{"runtime":[{"name":"Scia Remote 1","state":"Booted"},{"name":"Scia Remote 2","state":"Booted"}]}}'`)
+	script(t, filepath.Join(bin, "xcodebuild"), `[ "$1" != -version ] || { echo "Build version FIXTURE"; exit; }
+echo "$PWD $*" >> "$FIXTURE/xcodebuild-run"
+[ ! -e "$FIXTURE/xcodebuild" ] || . "$FIXTURE/xcodebuild"`)
+	f.set("xcrun", `case "$2" in
+list) echo '{"devices":{"com.apple.CoreSimulator.SimRuntime.iOS-27-3":[{"name":"Scia Remote 1","state":"Booted"},{"name":"Scia Remote 2","state":"Booted"},{"name":"Scia 1","udid":"PHONE"},{"name":"Scia iPad 1","udid":"PAD"}]}}' ;;
+get_app_container) echo "$FIXTURE/container" ;;
+esac`)
 	for _, name := range []string{"security", "xcrun", "swift"} {
 		script(t, filepath.Join(bin, name), `echo "$*" >> "$FIXTURE/`+name+`-run"
 [ ! -e "$FIXTURE/`+name+`" ] || . "$FIXTURE/`+name+`"`)
@@ -147,14 +178,28 @@ mkdir -p "$(dirname "$2")" && cp "$FIXTURE_BINARIES/$(basename "$3")" "$2"`)
 	f.write("project.yml", "name: Scia\n")
 	f.write("Packages/SciaCore/Package.swift", "// fixture\n")
 	f.write("Packages/SciaCore/Sources/a.txt", "a\n")
-	f.write(".gitignore", "DerivedData/\n.build/\nConfig/Local.xcconfig\nConfig/CacheLocal.xcconfig\n")
+	f.write(".gitignore", "DerivedData/\n.build/\n*.xcodeproj\nConfig/Local.xcconfig\nConfig/CacheLocal.xcconfig\n")
+	f.write("Scia.xcodeproj/project.pbxproj", "")
 	f.write("Config/Base.xcconfig", "\n")
 	if err := os.MkdirAll(filepath.Join(dir, "home"), 0755); err != nil {
 		t.Fatal(err)
 	}
-	// 端末の見張りは、依頼が終わっても動き続ける。
-	t.Cleanup(func() { _ = exec.Command("pkill", "-f", regexp.QuoteMeta(f.remote("idle-watch-"))).Run() })
-	f.env = append(outsideMake(), "PATH="+bin+":"+os.Getenv("PATH"), "FIXTURE="+dir, "FIXTURE_BINARIES="+filepath.Dir(entryBinary), "SCIA_TOOLS_ROOT="+f.root, "SCIA_STEP_LOG=", "SCIA_REMOTE_TEST=")
+	t.Cleanup(func() {
+		// 端末の見張りは、依頼が終わっても動き続ける。
+		_ = exec.Command("pkill", "-f", regexp.QuoteMeta(f.remote("idle-watch-"))).Run()
+		// 別のMacは、結果を返したあとも片付けを続けるので、終わる前に消すと、消したフォルダーにまた書く。
+		for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+			running, _ := exec.Command("pgrep", "-fl", regexp.QuoteMeta(f.remote())).Output()
+			if len(running) == 0 {
+				return
+			}
+			if time.Now().After(deadline) {
+				t.Errorf("still running on the other Mac: %s", running)
+				return
+			}
+		}
+	})
+	f.env = append(outsideMake(), "PATH="+bin+":"+os.Getenv("PATH"), "FIXTURE="+dir, "FIXTURE_TEST="+test, "FIXTURE_BINARIES="+filepath.Dir(entryBinary), "SCIA_TOOLS_ROOT="+f.root, "SCIA_STEP_LOG=", "SCIA_REMOTE_TEST=")
 	f.git("init", "-q", "-b", "main")
 	f.git("config", "user.name", "Workflow test")
 	f.git("config", "user.email", "workflow@example.invalid")
@@ -180,6 +225,17 @@ func (f fixture) write(name, contents string) {
 	if err := os.WriteFile(path, []byte(contents), 0644); err != nil {
 		f.t.Fatal(err)
 	}
+}
+
+// copyMakefile は、本物のMakefileを、手元のworktreeに置く。
+func (f fixture) copyMakefile() {
+	f.t.Helper()
+	_, file, _, _ := runtime.Caller(0)
+	data, err := os.ReadFile(filepath.Join(filepath.Dir(file), "../../../Makefile"))
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	f.write("Makefile", string(data))
 }
 func (f fixture) git(args ...string) string {
 	f.t.Helper()
@@ -235,7 +291,15 @@ func (f fixture) launch(r *run) {
 		close(r.done)
 	}()
 	f.t.Cleanup(func() {
+		select {
+		case <-r.done:
+			return
+		default:
+		}
+		// 落ちたテストが待たせていた入口や偽のコマンドは、シェルだけを止めても動き続け、出力も閉じない。
+		running := tool.Descendants(r.cmd.Process.Pid)
 		_ = r.cmd.Process.Kill()
+		tool.Kill(running)
 		<-r.done
 	})
 }
@@ -248,9 +312,26 @@ func (f fixture) wait(r *run) *run {
 	}
 	return r
 }
+
+// run は、入口を走らせ、別のMacが枠を空けるまで待つ。
 func (f fixture) run(dir string, args ...string) *run {
 	f.t.Helper()
-	return f.wait(f.start(dir, args...))
+	r := f.wait(f.start(dir, args...))
+	f.settle()
+	return r
+}
+
+// settle は、終わった依頼のworkerが、片付けを終えて枠を空けるまで待つ。待たないと、次の依頼がほかの枠で走ることがある。
+func (f fixture) settle() {
+	f.t.Helper()
+	f.until("the other Mac to clean up", func() bool {
+		workers, _ := exec.Command("pgrep", "-f", regexp.QuoteMeta(f.remote("workers")+"/")).Output()
+		// まだ終わっていない依頼のworkerは、手元の入口から起動したsshの下にいる。
+		connected := tool.Descendants(os.Getpid())
+		return !slices.ContainsFunc(strings.Fields(string(workers)), func(pid string) bool {
+			return !slices.ContainsFunc(connected, func(p tool.Process) bool { return strconv.Itoa(p.PID) == pid })
+		})
+	})
 }
 func (f fixture) expect(r *run, code int) {
 	f.t.Helper()

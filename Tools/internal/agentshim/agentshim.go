@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"scia.tools/internal/buildcommand"
 	"scia.tools/internal/localrun"
-	"slices"
 	"syscall"
 )
 
@@ -41,7 +40,7 @@ func Run(args []string) error {
 		if err != nil {
 			return err
 		}
-		if !slices.ContainsFunc(buildcommand.ParseMake(args).Places(current), func(place buildcommand.Place) bool { return place != buildcommand.Plain }) {
+		if len(buildcommand.ParseMake(args).Routes(current)) == 0 {
 			return pass()
 		}
 		entry := filepath.Join(home, EntryName)

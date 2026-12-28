@@ -6,7 +6,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
-	"scia.tools/internal/buildcommand"
 	"scia.tools/internal/remotejob"
 	"scia.tools/internal/tool"
 	"slices"
@@ -17,7 +16,7 @@ import (
 const HomeName = "scia-agent"
 
 // ShellCommands は、agentのシェルで差し替えるコマンド。
-var ShellCommands = []string{"make", "swift", "swiftc", "xcrun"}
+var ShellCommands = []string{"make", "swift", "swiftc", "xcodebuild", "xcrun"}
 
 // LeaveShell は、agentのシェルから起動されていれば、PATHから差し替えるコマンドを外し、HomeNameのフォルダーを返す。agentのシェルでなければ空を返す。
 // 入口がこのMacで走らせると決めたものは、このあとに起動する。
@@ -35,65 +34,30 @@ func LeaveShell() (string, error) {
 	return home, os.Setenv("PATH", strings.Join(pathWithout(filepath.Join(home, CommandsName)), string(filepath.ListSeparator)))
 }
 
-// Explanation は、コンパイルするコマンドを止めた理由と、代わりに打つものを返す。
-func Explanation(command, how string) string {
-	return fmt.Sprintf(`error: このMacではビルドとテストを走らせないので止めました: %s
-%s
-前に頼んだビルドの結果は残っていないことがあるので、ビルドとその結果を使うコマンドは、remote -- sh -c '<1つ目> && <2つ目>'の形で1つにまとめます。
-`, command, how)
-}
-
-// Prefix は、directoryで打つコマンドの前に付けると、別のMacで走るようになる文面を返す。
-func Prefix(entry string, command []string, directory string) string {
-	words := []string{entry, "remote"}
-	directory = packageDirectory(command, directory)
-	// 文面から読んだ場所は、変数が展開されていないことがある。
-	if _, err := os.Stat(directory); err == nil && git(directory, "rev-parse", "--git-dir").Run() != nil {
-		words = append(words, "--root", rootOf(directory))
-	}
-	return Words(append(words, "--"))
-}
-
-// packageDirectory は、コマンドがビルドするパッケージのある場所を返す。
-func packageDirectory(command []string, directory string) string {
-	if command[0] != "swift" {
-		return directory
-	}
-	path, _ := buildcommand.PackagePath(command[1:])
-	if filepath.IsAbs(path) {
-		return path
-	}
-	return filepath.Join(directory, path)
-}
-func git(directory string, args ...string) *exec.Cmd {
-	return exec.Command("git", append([]string{"-C", directory}, args...)...)
-}
-
 // refuse は、コンパイルする呼び出しを止める。
 func refuse(entry string, command []string) error {
 	directory, err := os.Getwd()
 	if err != nil {
 		return err
 	}
-	typed := typedCommand()
+	typed, received := typedCommand(), ""
+	prefix, routed := "", command
 	if typed == "" {
-		// 渡す環境変数は、gitのリポジトリの外では調べられない。
-		environment, _ := remotejob.Environment(func(args ...string) *exec.Cmd { return git(packageDirectory(command, directory), args...) })
-		typed = Words(append(environment, command...))
+		received = "\n" + Received(command)
+		if prefix, routed, err = Route(entry, command, directory); err == nil {
+			// 渡す環境変数は、gitのリポジトリの外では調べられない。
+			environment, _ := remotejob.Environment(func(args ...string) *exec.Cmd { return git(startOf(command, directory), args...) })
+			typed = Words(append(environment, routed...))
+		}
+	} else {
+		prefix, err = prefixAt(entry, command, directory)
 	}
-	how := "同じ場所で次のように打つと、別のMacで走ります。\n  " + Prefix(entry, command, directory) + " " + typed
+	how := strings.TrimSpace("同じ場所で次のように打つと、別のMacで走ります。\n  " + prefix + " " + typed + received)
+	if err != nil {
+		how = err.Error()
+	}
 	fmt.Fprint(os.Stderr, Explanation(Words(command), how))
 	return tool.ExitCode(1)
-}
-
-// rootOf は、gitのリポジトリの外にある複製から送る範囲を選ぶ。Sciaの複製の中なら、いちばん上にする。
-func rootOf(directory string) string {
-	for dir := directory; dir != filepath.Dir(dir); dir = filepath.Dir(dir) {
-		if buildcommand.IsScia(dir) {
-			return dir
-		}
-	}
-	return directory
 }
 
 var plainWord = regexp.MustCompile(`^[A-Za-z0-9_@%+:,./-][A-Za-z0-9_@%+=:,./-]*$`)

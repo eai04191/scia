@@ -4,10 +4,15 @@ DERIVED_DATA := DerivedData
 SIM_DESTINATION ?= generic/platform=iOS Simulator
 # 端末を指定しないビルドは、既定ではシミュレーターの全アーキテクチャ（arm64とx86_64）をビルドする。このMacで動く分だけにして、コンパイルを半分にする
 SIM_ARCH ?= $(shell uname -m)
+# コンパイルキャッシュを使うか（YESかNO）。キャッシュから戻したファイルのインデックスは書き直されず、前の中身のまま残る。インデックスを読むindex-lintを走らせる呼び出しでは、いっしょに走らせるテストのビルドも含めて使わない。途中で切り替えると、全部コンパイルし直しになる
+COMPILATION_CACHE ?= YES
+ifneq ($(filter index-lint check-here check-steps check-test-here,$(MAKECMDGOALS)),)
+export COMPILATION_CACHE := NO
+endif
 # 同じDerivedDataを使うDebugのビルドには、すべてコンパイルキャッシュの設定を渡す（Config/Cache.xcconfig）。Tools/run system-ui-checkにも渡す
 # パッケージのターゲットはworktreeのScia.xcodeprojをカレントにしてコンパイルし、Cache.xcconfigのprefix mappingはその場所を置き換えないので、worktreeのルートも置き換える。置き換えないと、ほかのworktreeが溜めたパッケージのビルドキャッシュにヒットしない。xcconfigにはパッケージのターゲットからworktreeのルートを指す設定がないので、ここで渡す
 # 値はXcodeがStringListとして空白で分けるので、二重引用符で囲み、シェルが分けないよう一重引用符で囲む
-CACHE_XCCONFIG := -xcconfig Config/Cache.xcconfig 'SWIFT_OTHER_PREFIX_MAPPINGS="$(CURDIR)=/^wt"' 'CLANG_OTHER_PREFIX_MAPPINGS="$(CURDIR)=/^wt"'
+CACHE_XCCONFIG := -xcconfig Config/Cache.xcconfig SCIA_COMPILATION_CACHE=$(COMPILATION_CACHE) 'SWIFT_OTHER_PREFIX_MAPPINGS="$(CURDIR)=/^wt"' 'CLANG_OTHER_PREFIX_MAPPINGS="$(CURDIR)=/^wt"'
 
 .PHONY: generate app-info check-app-info strings check-strings proto check-proto setting-keys check-settings-compat test-settings-compat lint test-lint test-sim-guard test-report-image-guard test-what-to-test test-coined-words test-pause-comma test-agent-workflow test-core test-core-here test-memory-cache test-release build-release-strict build warnings test test-here test-on-sim sim-keyboard scenario-build scenario-setup scenario-reset scenario-run archive testflight testflight-external promo readme-screenshots readme-icons update-known-servers check check-here check-steps check-test check-test-here hooks scheduled-push scheduled-push-uninstall menu-editor clean
 
@@ -105,6 +110,8 @@ test-agent-workflow:
 test-tools:
 	@test -z "$$(gofmt -l Tools/cmd Tools/internal)" || { gofmt -l Tools/cmd Tools/internal; exit 1; }
 	go -C Tools test ./...
+	@# 表に書いていない、コンパイルするターゲットを見つけるテスト。読むMakefileがToolsの外にあるので、Makefileだけを変えると、前の結果が使い回される
+	go -C Tools test -count=1 ./internal/buildcommand
 	go -C Tools vet ./...
 	node --test Tools/tests/display-word-filter.test.mjs
 
@@ -161,7 +168,7 @@ warnings: build
 ## 貸し借りする端末（Scia 1〜、Scia iPad 1〜、Scia Duo）をSIMで指定するときは、このworktreeが借りている端末だけを受け付ける（Tools/run sim leased）
 ## 端末のiOSバージョンで初めて実行したときは、UIKitの公開されていない作りに頼る部分のUIテスト（SciaSystemUITests）も実行する（Tools/run system-ui-check）
 ## 通ったら、確かめた作業ツリーの中身を記録する
-## ONLYにテストの識別子（空白区切りで複数）を渡すと、それだけを実行する。ローカルで実行し、SIMを省略するとこのworktreeが借りている端末（Tools/run sim acquire）を使うので、先に借りる。全部は実行していないので、SciaSystemUITestsも実行せず、通っても中身を記録しない
+## ONLYにテストの識別子（空白区切りで複数）を渡すと、それだけを実行する。ローカルで実行し、SIMを省略するとこのworktreeが借りている端末（Tools/run sim acquire）を使うので、先に借りる。agentのシェルでは別のMacの端末で実行し、借りなくてよい（docs/test-dispatch.md）。全部は実行していないので、SciaSystemUITestsも実行せず、通っても中身を記録しない
 ## 失敗時の診断の収集は止める。集めると、simctl diagnoseが応答を待って600秒のタイムアウトまで止まるため
 ## 例: make test
 ## 例: make test ONLY='SciaTests/LinkLabelTests SciaTests/TimelineNoticeTests/progressGainingDigitWidensWithAnimation()'
@@ -170,7 +177,7 @@ TEST_TREE := $(DERIVED_DATA)/test-tree
 # 行き先は端末の名前ではなく識別子で渡す（Tools/run sim destination）。名前だけではXcodeが対応する最新のiOSより古い端末が見つからない
 TEST_ARGS = -project $(PROJECT) -scheme $(SCHEME) -destination '$(TEST_DESTINATION)' -derivedDataPath $(DERIVED_DATA) $(CACHE_XCCONFIG) -collect-test-diagnostics never
 ## 決めた端末をSIMに入れて呼び直す。テストの間ずっと、プロセスの引数に端末の名前が残り、Tools/run sim busyが使用中のプロセスとして見つけられるようにするため
-## SIMもONLYもなければ、テストを任せる別のMacとローカルの空いている枠で実行するので、端末は借りなくてよい（docs/test-dispatch.md）。ローカルではtest-here
+## SIMもONLYもなければ別のMacで実行し、届かないときだけローカルの空いている枠で実行するので、端末は借りなくてよい（docs/test-dispatch.md）。ローカルではtest-here
 test:
 	@Tools/run test-dispatch dispatch test '$(SIM)' '$(ONLY)'
 
@@ -207,7 +214,7 @@ else
 	if [ $$core_status -ne 0 ]; then grep -aE '✘|error:' "$$core_log" | tail -40; echo "SciaCoreTestsかTextKit2LabelTestsが落ちました。出力は$$core_log"; else grep -a 'Test run with' "$$core_log"; fi; \
 	[ $$app -eq 0 ] && [ $$core_status -eq 0 ]
 	Tools/run step-time run system-ui Tools/run system-ui-check '$(SIM)' $(DERIVED_DATA) $(CACHE_XCCONFIG)
-	@Tools/run check-stamp record test "$$(cat $(TEST_TREE))"
+	@Tools/run check-stamp record test "$$(cat $(TEST_TREE))" $(DERIVED_DATA)
 	@Tools/run keep-checked-app "$$(cat $(TEST_TREE))" $(DERIVED_DATA)
 endif
 
@@ -292,7 +299,7 @@ update-known-servers:
 ## 通ったら、確かめた作業ツリーの中身を記録する
 ## $(MAKE)を含む行はmake -nでも走るので、記録する処理はその行に入れない。入れると、何も確かめないmake -n checkで中身を記録してしまう
 ## make -i checkは失敗を無視して最後まで進むので、通っていない中身も記録してしまう。失敗の無視はわざと保証を外す操作で、ふだんの手順では使わないので止めない
-## テストを任せる別のMacとローカルの空いている枠で実行する（docs/test-dispatch.md）。ローカルではcheck-here
+## 別のMacで実行し、届かないときだけローカルの空いている枠で実行する（docs/test-dispatch.md）。ローカルではcheck-here
 CHECK_TREE := $(DERIVED_DATA)/check-tree
 check:
 	@Tools/run test-dispatch dispatch check '' ''
@@ -309,13 +316,12 @@ CHECK_TESTS := test-core test-memory-cache test-lint test-tools check-app-info c
 CHECK_LOGS := $(DERIVED_DATA)/check-logs
 check-steps:
 	@rm -rf $(CHECK_LOGS)
-	@$(MAKE) --no-print-directory -j4 warnings logged-lint $(addprefix logged-,$(CHECK_TESTS)); status=$$?; cat $(CHECK_LOGS)/*.failed 2>/dev/null; exit $$status
-	@$(MAKE) --no-print-directory index-lint
+	@$(MAKE) --no-print-directory -j4 warnings index-lint logged-lint $(addprefix logged-,$(CHECK_TESTS)); status=$$?; cat $(CHECK_LOGS)/*.failed 2>/dev/null; exit $$status
 	@$(MAKE) --no-print-directory check-strings
 
 ## アプリのビルドが書いたインデックスで、読む型（AppearanceReads）の使わないプロパティを、型まで突き合わせて探す（Tools/SciaLintのscia-index-lint）。
-## ビルドしてから走らせる。make checkとmake check-testは、アプリのビルドのあとに走らせる
-index-lint:
+## 今の中身のインデックスを読むよう、いつもビルドしてから調べる（COMPILATION_CACHE）
+index-lint: build
 	Tools/run scia-lint-tool run scia-index-lint . $(DERIVED_DATA)/Index.noindex/DataStore
 
 logged-%:
@@ -330,14 +336,13 @@ logged-%:
 CHECK_REST_LOG := $(DERIVED_DATA)/check-rest.log
 CHECK_REST_STATUS := $(DERIVED_DATA)/check-rest-status
 TEST_STATUS := $(DERIVED_DATA)/test-status
-## SIMもONLYもなければ、テストを任せる別のMacとローカルの空いている枠で実行するので、端末は借りなくてよい（docs/test-dispatch.md）。ローカルではcheck-test-here
+## SIMもONLYもなければ別のMacで実行し、届かないときだけローカルの空いている枠で実行するので、端末は借りなくてよい（docs/test-dispatch.md）。ローカルではcheck-test-here
 check-test:
 	@Tools/run test-dispatch dispatch check-test '$(SIM)' '$(ONLY)'
 
 check-test-here: generate
 	@mkdir -p $(DERIVED_DATA) && Tools/run check-stamp tree > $(CHECK_TREE)
-	@Tools/run step-time run warnings $(MAKE) --no-print-directory warnings
-	@$(MAKE) --no-print-directory index-lint
+	@Tools/run step-time run warnings $(MAKE) --no-print-directory warnings index-lint
 	@$(MAKE) --no-print-directory check-strings
 	@rm -rf $(CHECK_REST_STATUS) $(TEST_STATUS) $(CHECK_LOGS); \
 	stop() { kill -TERM -- -$$rest -$$tests 2>/dev/null; wait; exit $$1; }; \
@@ -367,3 +372,4 @@ menu-editor:
 
 clean:
 	rm -rf $(DERIVED_DATA) $(PROJECT) Packages/SciaCore/.build Packages/MemoryCache/.build Packages/TextKit2Label/.build Tools/SciaLint/.build Tools/MenuEditor/.build
+	@if [ -f "$$(git rev-parse --git-common-dir 2>/dev/null)/scia-remote-test.conf" ]; then echo '別のMacでビルドした結果とコンパイルキャッシュは残っています'; fi

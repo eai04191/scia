@@ -367,6 +367,40 @@ func (r runner) acquireTry(me, want string) (string, error) {
 	}
 	return "", tool.ExitCode(75)
 }
+
+// Held は、このworktreeが借りている端末のうち、端末を指定しないmake testが使うものの名前を返す。借りていなければ空を返す。
+func Held(ctx context.Context) (string, error) {
+	leaseSeconds, err := envSeconds("LEASE_SECONDS", 1800)
+	if err != nil {
+		return "", err
+	}
+	sims, err := pool(false)
+	if err != nil {
+		return "", err
+	}
+	return runner{ctx, time.Now, leaseSeconds}.heldOf(sims)
+}
+
+// Numbered は、名前を指定せずに借りられる、番号の付いた端末かを返す。
+func Numbered(sim string) bool { return numberedRE.MatchString(sim) }
+
+// heldOf は、simsのうち、このworktreeが借りている最初の端末を返す。
+func (r runner) heldOf(sims []string) (string, error) {
+	me, err := borrower()
+	if err != nil {
+		return "", err
+	}
+	for _, sim := range sims {
+		holder, err := r.holder(sim)
+		if err != nil {
+			return "", err
+		}
+		if holder == me {
+			return sim, nil
+		}
+	}
+	return "", nil
+}
 func (r runner) leased(sim string) (string, error) {
 	numbered := sim == "--numbered"
 	if numbered {
@@ -377,19 +411,8 @@ func (r runner) leased(sim string) (string, error) {
 		return "", fail("端末のリストを読めない")
 	}
 	if sim == "" {
-		me, err := borrower()
-		if err != nil {
+		if sim, err = r.heldOf(sims); err != nil {
 			return "", err
-		}
-		for _, candidate := range sims {
-			holder, err := r.holder(candidate)
-			if err != nil {
-				return "", err
-			}
-			if holder == me {
-				sim = candidate
-				break
-			}
 		}
 		if sim == "" {
 			return "", fail("端末を借りていない。先にTools/run sim acquireで借りる")

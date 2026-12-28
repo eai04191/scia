@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"scia.tools/internal/agentshim"
 	"scia.tools/internal/checkstamp"
 	"scia.tools/internal/remotejob"
 	"scia.tools/internal/tool"
@@ -25,7 +26,7 @@ const packLimit = 500 << 20
 type place struct {
 	// 走らせる場所
 	cwd string
-	// 送る範囲。空なら、cwdのあるgitの作業ツリーの全体
+	// 送る範囲。空なら、cwdのあるgitの作業ツリーか、Sciaの複製の全体
 	root string
 	// 送る範囲の中身を信用しない。範囲の外を読めないsandboxの中でgitを動かす
 	untrusted bool
@@ -44,8 +45,10 @@ func newPlace(cwd, root string) (place, error) {
 	if p.root, err = filepath.Abs(root); err != nil {
 		return p, err
 	}
-	p.root, err = filepath.EvalSymlinks(p.root)
-	return p, err
+	if p.root, err = filepath.EvalSymlinks(p.root); err != nil {
+		return p, err
+	}
+	return p, agentshim.CheckRoot(p.root)
 }
 
 // snapshot は、頼まれたときの中身。枠を待ったあとや、切れてやり直すときも、同じものを送る。計算し直すと、待つ間に書きかけた内容が混ざる。
@@ -128,6 +131,9 @@ var nestedRepository = regexp.MustCompile(`(?m)^commit (.*)$`)
 
 func (s *snapshot) take() error {
 	if s.root == "" {
+		s.root = agentshim.CopyOf(s.cwd)
+	}
+	if s.root == "" {
 		cmd := exec.Command("git", "rev-parse", "--show-toplevel")
 		cmd.Dir = s.cwd
 		data, err := cmd.Output()
@@ -136,6 +142,8 @@ func (s *snapshot) take() error {
 		}
 		s.root = strings.TrimSpace(string(data))
 	} else if err := s.prepareRepository(); err != nil {
+		return err
+	} else if err := s.checkContents(); err != nil {
 		return err
 	}
 	var err error
@@ -151,7 +159,7 @@ func (s *snapshot) take() error {
 		return err
 	}
 	if m := nestedRepository.FindStringSubmatch(entries); m != nil {
-		return fmt.Errorf("error: 入れ子のgitのリポジトリの中身は送れません。送る範囲をその中だけにするか、.gitを除いた複製にしてください: %s", m[1])
+		return nestedError(m[1])
 	}
 	s.foreign = s.untrusted || !exists(filepath.Join(s.root, "project.yml")) || !exists(filepath.Join(s.root, "Packages/SciaCore/Package.swift"))
 	if s.temporary != "" {
@@ -160,6 +168,30 @@ func (s *snapshot) take() error {
 	return s.describe()
 }
 func (s *snapshot) currentTree() (string, error) { return checkstamp.TreeOf(s.git, s.temporary) }
+func nestedError(path string) error {
+	return fmt.Errorf("error: 入れ子のgitのリポジトリの中身は送れません。使うプロジェクトのフォルダーに移って--rootにそのフォルダーを渡すか、.gitを除いた複製にしてください: %s", path)
+}
+
+// checkContents は、使い捨てのリポジトリに中身を書き出す前に、送れるものかを調べる。scratchpadのいちばん上などを渡されると、書き出すだけで数GBになる。
+func (s *snapshot) checkContents() error {
+	data, err := s.git("ls-files", "-z", "--others", "--exclude-standard").Output()
+	if err != nil {
+		return err
+	}
+	size := int64(0)
+	for _, path := range strings.Split(string(data), "\x00") {
+		if strings.HasSuffix(path, "/") {
+			return nestedError(path)
+		}
+		if info, err := os.Lstat(filepath.Join(s.root, path)); err == nil && info.Mode().IsRegular() {
+			size += info.Size()
+		}
+	}
+	if size > packLimit {
+		return fmt.Errorf("error: 送る範囲の中身が500MBを超えています（%dMB）。要るファイルだけを入れたフォルダーを作り、そこから頼んでください: %s", size>>20, s.root)
+	}
+	return nil
+}
 
 // prepareRepository は、rootの下のファイルからtreeを作るための、使い捨てのリポジトリを用意する。
 // Sciaのファイルの複製なら、共有の.gitにある中身を参照して、書き出す量と送る量を減らす。
@@ -169,7 +201,7 @@ func (s *snapshot) prepareRepository() error {
 	if err := os.MkdirAll(parent, 0755); err != nil {
 		return err
 	}
-	removeAbandoned(parent)
+	removeAbandoned(parent, "")
 	var err error
 	if s.temporary, err = os.MkdirTemp(parent, ""); err != nil {
 		return err
@@ -183,15 +215,15 @@ func (s *snapshot) prepareRepository() error {
 	return os.WriteFile(filepath.Join(s.repository(), "info/exclude"), []byte(strings.Join(remotejob.IgnoredOutputs, "\n")+"\n"), 0644)
 }
 
-// removeAbandoned は、強制終了した入口が残した、使い捨てのリポジトリを消す。
-func removeAbandoned(parent string) {
-	entries, err := os.ReadDir(parent)
+// removeAbandoned は、強制終了した入口がdirectoryに残した、名前がprefixで始まる使い捨てのものを消す。
+func removeAbandoned(directory, prefix string) {
+	entries, err := os.ReadDir(directory)
 	if err != nil {
 		return
 	}
 	for _, e := range entries {
-		if info, err := e.Info(); err == nil && time.Since(info.ModTime()) > 24*time.Hour {
-			_ = os.RemoveAll(filepath.Join(parent, e.Name()))
+		if info, err := e.Info(); err == nil && strings.HasPrefix(e.Name(), prefix) && time.Since(info.ModTime()) > 24*time.Hour {
+			_ = os.RemoveAll(filepath.Join(directory, e.Name()))
 		}
 	}
 }
@@ -223,7 +255,7 @@ func (s *snapshot) checkDirectory() error {
 	if s.dir == "." || s.git("cat-file", "-e", s.tree+":"+s.dir).Run() == nil {
 		return nil
 	}
-	return fmt.Errorf("error: 今いる場所は.gitignoreの対象か空なので、送る中身に入りません: %s", s.dir)
+	return fmt.Errorf("error: 今いる場所は.gitignoreの対象か空なので、送る中身に入りません。その下だけを送るときは、--root <フォルダー>を渡してください: %s", s.dir)
 }
 
 // ignoredPath は、今いる場所から見たパスを、送る中身のいちばん上から見たパスにする。中身に入っているものは、指定しなくても送り、書き換われば反映するので、受け付けない。
@@ -239,7 +271,12 @@ func (s *snapshot) ignoredPath(path string) (string, error) {
 	if err != nil || !filepath.IsLocal(relative) || relative == "." {
 		return "", fmt.Errorf("error: 送る範囲（%s）の外です: %s", s.root, path)
 	}
-	if err := s.git("check-ignore", "-q", "--", relative).Run(); tool.Code(err) == 1 {
+	query := relative
+	if _, err := os.Lstat(absolute); os.IsNotExist(err) {
+		// 「.build/」のような決まりは、まだないものには、末尾に/を付けないと一致しない。
+		query += "/"
+	}
+	if err := s.git("check-ignore", "-q", "--", query).Run(); tool.Code(err) == 1 {
 		return "", fmt.Errorf("error: .gitignoreの対象でないので、指定しなくても送り、書き換われば反映します: %s", path)
 	} else if err != nil {
 		return "", err
@@ -247,7 +284,19 @@ func (s *snapshot) ignoredPath(path string) (string, error) {
 	return relative, nil
 }
 
-// pack は、中身のうち、相手にないものをwriterに書く。havesは、相手にそろっている中身。
+// reaches は、別のMacで走るテストが、pathを、このMacと同じものとして読み書きできるかを返す。.gitignoreの対象は、送らず、受け取らない。
+func (s *snapshot) reaches(path string) bool {
+	if agentshim.OnlyOnThisMac(path, s.root) {
+		return false
+	}
+	if !filepath.IsAbs(path) {
+		return true
+	}
+	_, err := s.ignoredPath(path)
+	return err != nil
+}
+
+// pack は、中身のうち、相手にないものをwriterに書く。writerに書けなければunsentErrorを返す。havesは、相手にそろっている中身。
 func (s *snapshot) pack(ctx context.Context, haves []string, writer io.Writer) error {
 	// 手元にない中身は、違いを取る相手にできない。
 	check := s.git("cat-file", "--batch-check=%(objectname) %(objecttype)")
@@ -277,6 +326,10 @@ func (s *snapshot) pack(ctx context.Context, haves []string, writer io.Writer) e
 	if limited.left < 0 {
 		return errPackTooLarge
 	}
+	if limited.failed != nil {
+		// 書き込み先が閉じると、gitはシグナルで終わる。
+		return unsentError{limited.failed}
+	}
 	if err != nil {
 		return fmt.Errorf("git pack-objects: %w: %s", err, strings.TrimSpace(stderr.String()))
 	}
@@ -285,16 +338,25 @@ func (s *snapshot) pack(ctx context.Context, haves []string, writer io.Writer) e
 
 var errPackTooLarge = errors.New("error: 送る中身が500MBを超えました。ビルドの結果など、要らないものを.gitignoreで除いてください")
 
+// unsentError は、手元の中身ではなく、相手との接続の側の失敗。
+type unsentError struct{ error }
+
 type limitedWriter struct {
 	writer io.Writer
 	left   int64
+	// writerに書けなかった理由
+	failed error
 }
 
 func (w *limitedWriter) Write(data []byte) (int, error) {
 	if w.left -= int64(len(data)); w.left < 0 {
 		return 0, errPackTooLarge
 	}
-	return w.writer.Write(data)
+	n, err := w.writer.Write(data)
+	if err != nil {
+		w.failed = err
+	}
+	return n, err
 }
 func exists(path string) bool { _, err := os.Stat(path); return err == nil }
 

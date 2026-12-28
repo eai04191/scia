@@ -50,7 +50,8 @@ type worker struct {
 	copyLock   *os.File
 	steps, log string
 	down       bool
-	started    time.Time
+	// 枠を取った時刻
+	started time.Time
 	// 何も出力せずに動き続けるテストを、固まったとみなす長さ
 	stallLimit time.Duration
 
@@ -143,16 +144,30 @@ func (w *worker) event(event remotejob.Event) error {
 func (w *worker) stopSuperseded() {
 	marker := w.base("jobs", w.request.Supersedes+".pid")
 	for deadline := time.Now().Add(time.Minute); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
-		data, err := os.ReadFile(marker)
-		if err != nil {
-			return
-		}
-		pid, err := strconv.Atoi(strings.TrimSpace(string(data)))
-		if err != nil || syscall.Kill(pid, syscall.SIGTERM) != nil {
+		pid, running := recorded(marker)
+		if !running {
 			_ = os.Remove(marker)
 			return
 		}
+		_ = syscall.Kill(pid, syscall.SIGTERM)
 	}
+}
+
+// recorded は、PIDのファイルに書かれたプロセスがまだ動いていれば、そのPIDを返す。ファイルはプロセスが起動したあとに書くので、それよりあとに起動したものは、別のMacが再起動したあとに同じPIDを使っている、ほかのプロセス。
+func recorded(path string) (pid int, running bool) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return 0, false
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		return 0, false
+	}
+	if pid, err = strconv.Atoi(strings.TrimSpace(string(data))); err != nil {
+		return 0, false
+	}
+	process, running := tool.FindProcess(pid)
+	return pid, running && !process.Started().After(info.ModTime())
 }
 func (w *worker) unlockKeychain() error {
 	if err := limited(w.ctx, 15*time.Second, "security", "unlock-keychain", "-p", "", "login.keychain"); err != nil {
@@ -180,10 +195,8 @@ func (w *worker) shutdown() {
 }
 func (w *worker) stopIdleWatcher() {
 	path := w.base(fmt.Sprintf("idle-watch-%d.pid", w.slot.number))
-	if data, err := os.ReadFile(path); err == nil {
-		if pid, err := strconv.Atoi(strings.TrimSpace(string(data))); err == nil {
-			_ = syscall.Kill(pid, syscall.SIGTERM)
-		}
+	if pid, running := recorded(path); running {
+		_ = syscall.Kill(pid, syscall.SIGTERM)
 	}
 	_ = os.Remove(path)
 }
@@ -322,8 +335,11 @@ func (w *worker) ignored() []string {
 	if w.request.Foreign {
 		patterns = slices.Clone(remotejob.IgnoredOutputs)
 	}
-	for _, path := range slices.Concat(w.request.Include, w.request.Output) {
+	for _, path := range w.request.Include {
 		patterns = append(patterns, remotejob.ExcludePattern(path))
+	}
+	for _, pattern := range slices.Concat(w.request.Output, w.request.Products) {
+		patterns = append(patterns, remotejob.ExcludePattern(pattern), "/"+pattern)
 	}
 	return patterns
 }
@@ -341,10 +357,17 @@ func (w *worker) writeConfig() error {
 	} else if err := os.Remove(local); err != nil && !os.IsNotExist(err) {
 		return err
 	}
-	if filepath.Base(w.copy.root) == "tree-queue" {
-		return os.WriteFile(filepath.Join(w.copy.root, "Config/CacheLocal.xcconfig"), []byte("COMPILATION_CACHE_ENABLE_CACHING[config=Debug] = NO\n"), 0644)
+	if !exists(filepath.Join(w.copy.root, "Config/Cache.xcconfig")) {
+		return nil
 	}
-	return nil
+	// コンパイルキャッシュは、ほかの作業コピーがビルドした中身でも使えるよう、共有する。
+	cache := fmt.Sprintf("COMPILATION_CACHE_CAS_PATH = %s\nCOMPILATION_CACHE_LIMIT_SIZE = %s\n", w.base("cache"), cacheLimit)
+	// make checkはインデックスを読むが、キャッシュから戻したファイルのインデックスは、前の中身のまま残る。端末の付いた枠の作業コピーは、make checkにも使う。
+	// 依頼ごとに切り替えると、そのたびに全部コンパイルし直しになるので、いつも使わない。
+	if w.slot.kind == remotejob.SlotDevice || w.request.ReadsIndex {
+		cache = "COMPILATION_CACHE_ENABLE_CACHING[config=Debug] = NO\n"
+	}
+	return os.WriteFile(filepath.Join(w.copy.root, "Config/CacheLocal.xcconfig"), []byte(cache), 0644)
 }
 
 // shareLint は、まだSciaLintをビルドしていない作業コピーに、ほかの作業コピーがビルドしたもの（Tools/run scia-lint-tool）を使わせる。最初のビルドには3分あまりかかる。
@@ -373,8 +396,9 @@ func (w *worker) acquire() error {
 		if err != nil {
 			return err
 		}
-		w.slot = s
-		if err := w.event(remotejob.Event{Name: remotejob.EventAccepted, Slot: s.name, Sim: w.deviceName()}); err != nil {
+		// 枠を待つ間に、ほかの回が書いたものを、この回のものとして返さない。
+		w.slot, w.started = s, time.Now()
+		if err := w.event(remotejob.Event{Name: remotejob.EventAccepted, Slot: s.name, Sim: w.device()}); err != nil {
 			return err
 		}
 		if w.request.Device {
@@ -404,15 +428,21 @@ func (w *worker) acquire() error {
 		w.faulty[s.name] = true
 	}
 }
-func (w *worker) deviceName() string {
-	if w.request.Device {
+
+// device は、走らせる端末の名前、機種、OSのバージョンを返す。
+func (w *worker) device() string {
+	if !w.request.Device {
+		return ""
+	}
+	d, err := simcache.Simctl{Ctx: w.ctx}.Lookup(w.slot.sim)
+	if err != nil || d.DeviceTypeIdentifier == "" {
 		return w.slot.sim
 	}
-	return ""
+	return w.slot.sim + "、" + d.Description()
 }
 
 func (w *worker) serve() error {
-	for _, name := range []string{"logs", "jobs", "results", "apps"} {
+	for _, name := range []string{"logs", "jobs", "results"} {
 		if err := os.MkdirAll(w.base(name), 0755); err != nil {
 			return err
 		}
@@ -520,7 +550,7 @@ func Run(args []string) error {
 	if err := os.Setenv("PATH", "/opt/homebrew/bin:"+os.Getenv("PATH")); err != nil {
 		return err
 	}
-	w := &worker{ctx: ctx, cancel: cancel, home: home, conn: remotejob.NewConn(os.Stdin, os.Stdout), faulty: map[string]bool{}, started: time.Now(), stallLimit: stallLimit, seen: time.Now(), frames: make(chan []byte)}
+	w := &worker{ctx: ctx, cancel: cancel, home: home, conn: remotejob.NewConn(os.Stdin, os.Stdout), faulty: map[string]bool{}, seen: time.Now(), frames: make(chan []byte)}
 	if err := w.receiveRequest(); err != nil {
 		return err
 	}

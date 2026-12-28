@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"strings"
 )
 
 type Device struct {
@@ -11,6 +12,13 @@ type Device struct {
 	IsAvailable                                       *bool
 	// Runtime はcom.apple.CoreSimulator.SimRuntime.iOS-27-2のようなランタイムの識別子。
 	Runtime string `json:"-"`
+}
+
+// Description は、機種とOSのバージョンを返す。
+func (d Device) Description() string {
+	model := strings.TrimPrefix(d.DeviceTypeIdentifier, "com.apple.CoreSimulator.SimDeviceType.")
+	system, version, _ := strings.Cut(strings.TrimPrefix(d.Runtime, "com.apple.CoreSimulator.SimRuntime."), "-")
+	return strings.ReplaceAll(model, "-", " ") + "、" + system + " " + strings.ReplaceAll(version, "-", ".")
 }
 
 // 同名の端末が複数のランタイムにある場合も、simctlが返した順に選ぶ。

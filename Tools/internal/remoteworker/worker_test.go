@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"scia.tools/internal/remotejob"
 	"scia.tools/internal/tool"
@@ -212,9 +213,15 @@ func TestLowDiskSpaceRemovesOutputsOfIdleSlots(t *testing.T) {
 		"project": w.base("quick-2.projects/other-0123/.build"),
 		"busy":    w.base("tree-1/DerivedData"),
 		"device":  w.base("tree-2/DerivedData"),
+		"merge":   w.base("tree-queue/DerivedData"),
+		"new app": w.base("apps/new"),
+		"old app": w.base("apps/old"),
 	}
 	for _, path := range outputs {
 		writeFiles(t, map[string]string{filepath.Join(path, "products"): "x"})
+	}
+	if err := os.Chtimes(outputs["old app"], time.Unix(0, 0), time.Unix(0, 0)); err != nil {
+		t.Fatal(err)
 	}
 	lock, err := tool.Lock(context.Background(), w.base("slot-1.lock"), 0)
 	if err != nil {
@@ -227,7 +234,7 @@ func TestLowDiskSpaceRemovesOutputsOfIdleSlots(t *testing.T) {
 	if err := w.ensureSpace(1 << 62); err == nil {
 		t.Fatal("accepted a run without enough space")
 	}
-	for name, want := range map[string]bool{"own": true, "busy": true, "idle": false, "project": false, "device": false} {
+	for name, want := range map[string]bool{"own": true, "busy": true, "idle": false, "project": false, "device": false, "merge": false, "new app": true, "old app": false} {
 		if exists(outputs[name]) != want {
 			t.Errorf("%s: kept %v, want %v", name, !want, want)
 		}
@@ -278,6 +285,7 @@ func TestSlotPreference(t *testing.T) {
 	}{
 		{"least recently used", map[string]slotState{"quick-1": {Used: now}, "slot-1": {Used: now}}, "quick-2 quick-1 slot-2 slot-1"},
 		{"same source", map[string]slotState{"quick-1": {Used: now.Add(-time.Hour)}, "quick-2": {Used: now, Source: "/here"}}, "quick-2 quick-1 slot-1 slot-2"},
+		{"newest build of the same source", map[string]slotState{"quick-1": {Used: now.Add(-time.Hour), Source: "/here"}, "quick-2": {Used: now, Source: "/here"}, "slot-1": {Used: now, Source: "/here"}, "slot-2": {Used: now.Add(-time.Hour), Source: "/here"}}, "quick-2 quick-1 slot-1 slot-2"},
 		{"recent fault", map[string]slotState{"quick-1": {Fault: now, Source: "/here"}, "slot-1": {Fault: now.Add(-time.Hour)}}, "quick-2 quick-1 slot-1 slot-2"},
 	} {
 		if got := order(tc.states); got != tc.want {
@@ -290,6 +298,34 @@ func TestSlotPreference(t *testing.T) {
 	if got, want := order(map[string]slotState{"quick-1": {Used: now}, "quick-2": {Source: "/here"}}), "quick-1 quick-2 slot-1 slot-2"; got != want {
 		t.Errorf("own project: %s, want %s", got, want)
 	}
+	copies := []string{w.project("quick-1"), w.project("quick-2")}
+	writeFiles(t, map[string]string{filepath.Join(copies[1], "copy/file"): "x"})
+	for i, used := range []time.Time{now, now.Add(-time.Hour)} {
+		if err := os.Chtimes(copies[i], used, used); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, want := order(map[string]slotState{"quick-1": {Used: now}}), "quick-1 quick-2 slot-1 slot-2"; got != want {
+		t.Errorf("newest copy of the project: %s, want %s", got, want)
+	}
+}
+
+func TestSimulatorThatDoesNotAnswerIsNotWaitedForever(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
+	defer cancel()
+	w := startedJob(t, ctx, "")
+	w.slot.sim, w.request.Device, w.request.TestApp = "Scia Remote 1", true, "app"
+	writeFiles(t, map[string]string{filepath.Join(w.home, "bin/xcrun"): "#!/bin/sh\nexec sleep 60\n"})
+	started := time.Now()
+	if got := w.device(); got != "Scia Remote 1" {
+		t.Errorf("device: %q", got)
+	}
+	if found, err := w.collectTestFiles(); found || err == nil {
+		t.Errorf("files: %v %v", found, err)
+	}
+	if waited := time.Since(started); waited > 30*time.Second {
+		t.Errorf("waited %s", waited)
+	}
 }
 
 func TestWaitingRequestIsRefusedWhenTheOtherMacStopsLending(t *testing.T) {
@@ -298,6 +334,46 @@ func TestWaitingRequestIsRefusedWhenTheOtherMacStopsLending(t *testing.T) {
 	var refusal refusal
 	if _, err := w.takeSlot(); !errors.As(err, &refusal) {
 		t.Fatalf("took a slot: %v", err)
+	}
+}
+
+// 別のMacが再起動すると、残ったファイルに書いてあるPIDを、無関係なプロセスが使っていることがある。
+func TestProcessesThatReuseAPIDAreNotStopped(t *testing.T) {
+	w := startedJob(t, context.Background(), "")
+	w.request.Supersedes = "old"
+	for name, stop := range map[string]func(){"idle-watch-1.pid": w.stopIdleWatcher, "jobs/old.pid": w.stopSuperseded} {
+		for _, reused := range []bool{false, true} {
+			cmd := exec.Command("sleep", "60")
+			if err := cmd.Start(); err != nil {
+				t.Fatal(err)
+			}
+			ended := make(chan struct{})
+			go func() {
+				_ = cmd.Wait()
+				close(ended)
+			}()
+			path, limit := w.base(name), 30*time.Second
+			writeFiles(t, map[string]string{path: strconv.Itoa(cmd.Process.Pid) + "\n"})
+			if reused {
+				written := time.Now().Add(-time.Hour)
+				if err := os.Chtimes(path, written, written); err != nil {
+					t.Fatal(err)
+				}
+				limit = 300 * time.Millisecond
+			}
+			stop()
+			stopped := true
+			select {
+			case <-ended:
+			case <-time.After(limit):
+				stopped = false
+			}
+			_ = cmd.Process.Kill()
+			<-ended
+			if stopped == reused || exists(path) {
+				t.Errorf("%s: reused %v, stopped %v, left the file %v", name, reused, stopped, exists(path))
+			}
+		}
 	}
 }
 
