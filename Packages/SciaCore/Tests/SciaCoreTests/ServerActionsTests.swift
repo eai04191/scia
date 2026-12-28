@@ -48,6 +48,7 @@ struct ServerActionsTests {
         let gate: Gate
         let transport: RoutedTransport
         let registry: AccountRegistry
+        private let accounts: SignedInAccounts
         let session: AccountSession
         let other: OtherAccount
         let tasks = TaskScope()
@@ -79,6 +80,7 @@ struct ServerActionsTests {
             let registry = try AccountRegistry(storage: CredentialsInMemory([me, credential]), defaults: TestScratch.defaults("ServerActionsTests"))
             self.registry = registry
             let accounts = SignedInAccounts(settings: AppSettings(defaults: TestScratch.defaults("ServerActionsTests.settings")), registry: { registry }, transport: transport)
+            self.accounts = accounts
             session = .testing(credential: me, transport: transport, signedInAccounts: accounts)
             other = accounts.account(credential).account
             composer = ComposeModel(tasks: TaskScope(), myAccountID: me.accountID) { _ in }
@@ -119,9 +121,28 @@ struct ServerActionsTests {
             return action
         }
 
-        /// 送った変更のホストとパス。読み込みは入れない。
+        /// 今ログインしている、ほかのアカウント。ログアウトしてからログインし直すと、`other`とは別のものになる。ログアウトしていればnil。
+        var signedIn: SignedInAccount? { accounts.signedInAccount(other.credential.id) }
+
+        /// ほかのウィンドウで、ほかのアカウントからログアウトし、それまでのものが閉じたあとに、もう一度ログインする。
+        func logOutAndIn() async throws {
+            let previous = try #require(signedIn)
+            try registry.remove(other.credential.id)
+            try await waitUntil { previous.tasks.isClosed }
+            try registry.add(.testing("other", token: "new"))
+        }
+
+        /// 送った変更。読み込みは入れない。
+        private var changeRequests: [URLRequest] { transport.requests.filter { $0.httpMethod != "GET" } }
+
+        /// 送った変更のホストとパス。
         var changes: [String] {
-            transport.requests.filter { $0.httpMethod != "GET" }.map { "\($0.url?.host() ?? "")\($0.url?.path() ?? "")" }
+            changeRequests.map { "\($0.url?.host() ?? "")\($0.url?.path() ?? "")" }
+        }
+
+        /// 送った変更に付けた認証情報。
+        var changeAuthorizations: [String?] {
+            changeRequests.map { $0.value(forHTTPHeaderField: "Authorization") }
         }
     }
 
@@ -296,6 +317,31 @@ struct ServerActionsTests {
         #expect(fixture.changes.count == 1)
     }
 
+    /// 確認を出している間にほかのアカウントでログインし直し、ほかの画面で同じ人への変更を選択したら、確かめて送る変更は、その応答を待ってから送る。先にログアウトしていても同じ。
+    @Test(arguments: [false, true])
+    func changeConfirmedAfterLoggingInAgainWaitsForEarlierChange(logsOut: Bool) async throws {
+        let fixture = try Fixture(isOpen: false)
+        let block = fixture.actions.change(.block, of: Self.relation, as: fixture.account(asOther: true))
+        #expect(block.confirmation != nil)
+
+        if logsOut {
+            try await fixture.logOutAndIn()
+        } else {
+            try fixture.registry.renew(.testing("other", token: "new"))
+        }
+        let relationships = try #require(fixture.signedIn).account.relationships
+        let mute = Task { try await relationships.send(.mute(nil), to: Self.relation.accountID) }
+        try await waitUntil { fixture.gate.waiterCount == 1 }
+        block.send { _ in }
+        try await waitUntil { relationships.changesBeingSent(to: Self.relation.accountID).count >= 2 }
+        #expect(fixture.changes.count == 1)
+
+        fixture.gate.open()
+        _ = try await mute.value
+        try await waitUntil { fixture.tasks.runningCount == 0 }
+        #expect(fixture.changes.map { $0.split(separator: "/").last } == ["mute", "block"])
+    }
+
     /// ミュートとブロックの人のリストには、読んだ関係がない。行を外す変更は、関係を渡さずに送れるものに限る。
     @Test(arguments: [AccountListKind.mutes, .blocks])
     func removalFromPeopleListNeedsNoRelation(kind: AccountListKind) throws {
@@ -351,6 +397,28 @@ struct ServerActionsTests {
         }
         #expect(failure.reason == ErrorPresentation(RemovedAccount(handle: fixture.other.credential.handle)))
         #expect(fixture.transport.requests.isEmpty)
+    }
+
+    /// メニューか確認を出している間に、ほかのウィンドウでそのアカウントからログアウトし、もう一度ログインしたら、今のトークンで送り、済んだことを伝える。
+    /// 出したままのメニューで選択したときは、前に渡されたアカウントで操作を作る（`isMadeAfterwards`）。
+    @Test(arguments: Case.all.filter(\.asOther).map(\.operation), [false, true])
+    func accountLoggedInAgainAfterLoggingOutSends(_ operation: Operation, isMadeAfterwards: Bool) async throws {
+        let fixture = try Fixture()
+        let confirmed = try fixture.action(operation, asOther: true)
+        try await fixture.logOutAndIn()
+        let action = try isMadeAfterwards ? fixture.action(operation, asOther: true) : confirmed
+        var outcomes: [ServerAction.Outcome] = []
+
+        action.send { outcomes.append($0) }
+        try await waitUntil { !outcomes.isEmpty }
+
+        guard case .done(let notice) = outcomes.first else {
+            Issue.record("済んだことになっていない: \(outcomes)")
+            return
+        }
+        #expect(notice != nil)
+        #expect(fixture.changes.count == 1)
+        #expect(fixture.changeAuthorizations == ["Bearer new"])
     }
 
     /// 付いていたものを選択したら、外したことを伝える。ブーストの行で選択したら、ブーストされた投稿の状態で決める。

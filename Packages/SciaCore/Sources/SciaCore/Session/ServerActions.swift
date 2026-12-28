@@ -192,9 +192,12 @@ public final class ServerActions {
     }
 
     private func change(_ change: UserRelationChange, ofAccount id: String, as account: ActingAccount, confirmation: Confirmation<Proceed>?) -> ServerAction {
-        let relationships = account.other?.relationships ?? session.relationships
+        let home = session.relationships
+        let accounts = session.signedInAccounts
         let report = Report(name: "relation", noticeID: "user.relationChanged", failureTitle: change.failureTitle, failureStyle: Self.peopleFailureStyle(account))
         return action(report, as: account, confirmation: confirmation) {
+            // 送るときに取る。確認を出している間にログインし直すと、ほかの画面が使うものは別のものに替わる。前のもので送ると、ほかの画面で選択した変更の順番を待たない。
+            let relationships = account.latestOther(in: accounts)?.relationships ?? home
             guard case .sent(let relationship) = try await relationships.send(change, to: id, trustsCachedEndorsement: false) else { return .skipped }
             return .done(change.doneTitle(relationship))
         }
@@ -203,11 +206,13 @@ public final class ServerActions {
     /// ハッシュタグのフォロー、ミュート、プロフィールでの紹介を変える。
     /// - Parameter name: `#`を除いた名前。
     public func change(_ change: HashtagChange, of name: String, as account: ActingAccount) -> ServerAction {
-        let hashtags = account.other?.hashtags ?? session.hashtags
+        let home = session.hashtags
+        let accounts = session.signedInAccounts
         let noticeID = account.other == nil ? change.noticeID : "hashtag.otherAccountChanged"
         let report = Report(name: "hashtag", noticeID: noticeID, failureTitle: change.failureTitle, failureStyle: Self.peopleFailureStyle(account))
         return action(report, as: account) {
-            try await hashtags.send(change, to: name) ? .done(change.doneTitle(name)) : .skipped
+            let hashtags = account.latestOther(in: accounts)?.hashtags ?? home
+            return try await hashtags.send(change, to: name) ? .done(change.doneTitle(name)) : .skipped
         }
     }
 

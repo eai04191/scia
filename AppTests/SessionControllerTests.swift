@@ -266,6 +266,10 @@ struct SessionControllerTests {
         case extendedURL
         /// 検索の文字を打っている、投稿の言語のシート。
         case languageSearch
+        /// 名前の欄に、ほかで使われている名前を打っている、プリセットの画面。閉じるときに確定しようとしても断られる。
+        case presetWithTakenName
+        /// 使われている名前を打ったまま、設定の別の画面をプッシュして隠した、プリセットの画面。戻ると、断られた名前が欄に残っている。
+        case coveredPresetWithTakenName
         /// ナビゲーションに載せた、書きかけのある画面。メモやプロフィールの編集など。
         case editor
         /// 書きかけのある画面の上に出した、閉じても何も失わないシート。閉じても、書きかけの画面がタブを隠したままなので投稿は見えない。
@@ -455,6 +459,7 @@ struct SessionControllerTests {
         let front = try await present(kept, in: shown)
         let lowest = try #require(root.presentedViewController)
         let detent = (lowest as? InAppBrowserSheet)?.sheetPresentation?.selected
+        let presetName = PresetEditorForTests.field(in: front)?.text
 
         let sheet = try await shown.select(selection)
         try #require(sheet.isBeingDismissed && !front.isBeingDismissed && !lowest.isBeingDismissed)
@@ -472,6 +477,22 @@ struct SessionControllerTests {
         #expect(root.frontmostPresented === front)
         #expect(root.presentedViewController === lowest)
         #expect((lowest as? InAppBrowserSheet)?.sheetPresentation?.selected == detent)
+        #expect(PresetEditorForTests.field(in: front)?.text == presetName)
+    }
+
+    /// プリセットの名前の欄に、確定できる名前か、確定しても変わらない名前を打っていても、「操作の状況」で投稿を選択したら閉じて、選んでいるタブで見せる。閉じるときに確定するので、何も失わない。
+    @Test(arguments: [(typed: "朝", saved: "朝"), (BuiltInPreset.standard.title, BuiltInPreset.standard.title), (" \(PresetEditorForTests.name) ", PresetEditorForTests.name), ("", PresetEditorForTests.name)])
+    func operationStatusClosesPresetWithoutTakenName(typed: String, saved: String) async throws {
+        let shown = try await showHome(for: .inTimeline)
+        defer { shown.close() }
+        let root = shown.session.rootViewController
+        let preset = try PresetEditorForTests()
+        try await root.presentForTesting(preset.screen)
+        try await preset.type(typed)
+
+        _ = try await shown.select(.inTimeline)
+        try await waitUntil { root.presentedViewController == nil && preset.savedName == saved }
+        #expect(shown.harness.openedURLs.isEmpty)
     }
 
     /// `kept`をいちばん手前に出し、それを返す。
@@ -520,6 +541,14 @@ struct SessionControllerTests {
             let picker = PostingLanguagePicker(defaultCode: nil, selectedCode: nil, recentCodes: []) { [] }
             picker.query = "en"
             screen = PostingLanguageSheet(picker: picker, onSelect: { _ in }, onClose: {})
+        case .presetWithTakenName, .coveredPresetWithTakenName:
+            let preset = try PresetEditorForTests()
+            try await root.presentForTesting(preset.screen)
+            try await preset.type(PresetEditorForTests.takenName)
+            if kept == .coveredPresetWithTakenName {
+                try await preset.cover()
+            }
+            return preset.screen
         case .editor, .sheetAboveEditor:
             let editor = UIViewController()
             editor.isModalInPresentation = true

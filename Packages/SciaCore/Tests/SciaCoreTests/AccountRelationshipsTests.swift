@@ -375,6 +375,25 @@ struct AccountRelationshipsTests {
         #expect(screen.events.contains("紹介") == tells)
     }
 
+    /// 応答を待つ間に関係を再読み込みし、サーバーがもう紹介を消していたことが先に分かっても、紹介が変わったことを伝える。
+    @Test func unfollowTellsEndorsementsWhenReloadedWhileWaiting() async throws {
+        let server = RelationshipServer(Relationship(id: "2", following: true, endorsed: true))
+        let gate = Gate()
+        server.hold(.unfollow, gate)
+        let relationships = make(server)
+        _ = await relationships.load(["2"], purpose: .action)
+        let screen = Screen(relationships)
+
+        let unfollow = Task { try await relationships.send(.unfollow, to: "2") }
+        try await waitUntil { gate.waiterCount == 1 }
+        _ = await relationships.load(["2"], purpose: .action)
+        #expect(relationships["2"]?.endorsed == false)
+        gate.open()
+        _ = try await unfollow.value
+
+        #expect(screen.events.contains("紹介"))
+    }
+
     /// 失敗した変更は、送り終えたことだけを伝える。関係は変わっていないので、ほかには何も伝えない。
     @Test func failureTellsOnlyEndOfSending() async throws {
         let server = RelationshipServer()

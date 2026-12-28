@@ -14,6 +14,14 @@ public enum ActingAccount {
         }
     }
 
+    /// 「別のアカウントで」で選択したアカウントの、今のオブジェクト。ウィンドウのアカウントならnil。
+    /// メニューか確認を出している間に、ほかのウィンドウでログアウトしてからログインし直すと、渡されたものは閉じていて送れない。送るときに呼び、結果を持ち続けない。
+    /// ログアウトしたままなら、渡されたものを返す。送ろうとすると`RemovedAccount`の失敗になる。
+    @MainActor
+    func latestOther(in accounts: SignedInAccounts?) -> OtherAccount? {
+        other.map { accounts?.signedInAccount($0.credential.id)?.account ?? $0 }
+    }
+
     /// 「最近の失敗」に残す投稿。ほかのアカウントのサーバーのIDでは、ウィンドウのアカウントで投稿を開けないので、メニューを出した投稿にする。
     /// - Parameter status: 操作した投稿。
     func failureRecording(for status: Status?) -> ActionFailure.Recording? {

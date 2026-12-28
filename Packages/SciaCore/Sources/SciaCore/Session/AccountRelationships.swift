@@ -216,6 +216,8 @@ public final class AccountRelationships {
 
     private func apply(_ change: UserRelationChange, to id: String, trustsCachedEndorsement: Bool) async throws -> Relationship? {
         logger.info("relation change: \(String(describing: change), privacy: .public)")
+        // 送る前のものを使う。応答を待つ間に再読み込みすると、サーバーが紹介を消したあとの関係に替わる。
+        let wasEndorsed = trustsCachedEndorsement ? cache[id]?.endorsed : nil
         let relationship: Relationship?
         do {
             relationship = try await api.send(change, id)
@@ -226,12 +228,11 @@ public final class AccountRelationships {
             logger.error("relation change failed: \(SciaLog.describe(error), privacy: .public)")
             throw error
         }
-        didApply(change, to: id, relationship: relationship, trustsCachedEndorsement: trustsCachedEndorsement)
+        didApply(change, to: id, relationship: relationship, wasEndorsed: wasEndorsed)
         return relationship
     }
 
-    private func didApply(_ change: UserRelationChange, to id: String, relationship: Relationship?, trustsCachedEndorsement: Bool) {
-        let wasEndorsed = trustsCachedEndorsement ? cache[id]?.endorsed : nil
+    private func didApply(_ change: UserRelationChange, to id: String, relationship: Relationship?, wasEndorsed: Bool?) {
         if let domain = change.domain {
             domainDidChange(domain, reloading: relationship == nil ? id : nil, besides: id)
             notify(.domainChanged(domain))
