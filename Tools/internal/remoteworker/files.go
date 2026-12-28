@@ -120,6 +120,7 @@ func (w *worker) sendProducts() error {
 	if err != nil {
 		return err
 	}
+	w.products = found
 	return w.send(remotejob.EventProducts, found)
 }
 func (w *worker) send(name remotejob.EventName, paths []string) error {

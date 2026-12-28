@@ -151,24 +151,3 @@ func SystemUICheck(args []string) error {
 	}
 	return os.WriteFile(stamp, nil, 0644)
 }
-func LLDB(args []string) error {
-	root := tool.Root()
-	mapping := "/^wt " + lldbQuote(root)
-	packages, err := filepath.Glob(filepath.Join(root, "Packages", "*"))
-	if err != nil {
-		return err
-	}
-	for _, p := range packages {
-		info, err := os.Stat(p)
-		if err != nil {
-			return err
-		}
-		if info.IsDir() {
-			mapping += " /^src " + lldbQuote(p)
-		}
-	}
-	return tool.Exec("xcrun", append([]string{"lldb", "-O", "settings set target.source-map " + mapping}, args...)...)
-}
-func lldbQuote(value string) string {
-	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(value) + `"`
-}

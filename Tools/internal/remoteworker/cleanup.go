@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"scia.tools/internal/remotejob"
 	"scia.tools/internal/simcache"
+	"scia.tools/internal/symbols"
 	"scia.tools/internal/tool"
 	"slices"
 	"syscall"
@@ -123,6 +124,9 @@ func pruneProjects(dir string) {
 
 // tidy は、結果を返したあと、枠のロックを持ったまま片付ける。
 func (w *worker) tidy() {
+	if err := w.symbols.Keep(); err != nil {
+		w.note(err)
+	}
 	var limit int64 = buildOutputLimit
 	if w.request.Foreign {
 		limit = projectOutputLimit
@@ -141,6 +145,35 @@ func (w *worker) tidy() {
 	prune(w.base("apps"), 2*day)
 	prune(w.base("workers"), 8*day)
 	_ = trim(w.copy.root, limit)
+}
+
+// reserveSymbols は、手元に返したアプリを、Tools/run lldbで調べるためのデバッグ情報を残すことにする。残すのはtidyの中で、残し終えるまで、次の回に作業コピーのビルドの結果を書き換えさせない。
+func (w *worker) reserveSymbols() {
+	var apps []string
+	for _, product := range w.products {
+		path := filepath.Join(w.copy.root, product)
+		if filepath.Ext(path) == ".app" {
+			apps = append(apps, path)
+			continue
+		}
+		// make checkなどは、アプリを入れたフォルダーを返す。
+		found, _ := filepath.Glob(filepath.Join(path, "*.app"))
+		apps = append(apps, found...)
+	}
+	var err error
+	if w.symbols, err = symbols.Reserve(apps); err != nil {
+		w.note(err)
+	}
+}
+
+// note は、結果を返したあとに起きたことを、別のMacに残る記録に書き足す。
+func (w *worker) note(err error) {
+	log, openErr := os.OpenFile(w.log, os.O_APPEND|os.O_WRONLY, 0)
+	if openErr != nil {
+		return
+	}
+	defer log.Close()
+	fmt.Fprintln(log, err)
 }
 
 func freeSpace(path string) (int64, error) {
@@ -162,6 +195,7 @@ func (w *worker) ensureSpace(minimum int64) error {
 	}
 	// mainを取り込んでいないbranchの入口が受け取れなかったアプリ。ビルドしたばかりのものは、まだ受け取っている途中かもしれない。
 	prune(w.base("apps"), time.Hour)
+	prune(w.base("symbols"), time.Hour)
 	// 枠のロックを取れる間だけ、その作業コピーに触れる。
 	type idle struct{ lock, root, projects string }
 	var copies []idle

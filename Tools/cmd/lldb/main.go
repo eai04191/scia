@@ -1,8 +1,8 @@
 package main
 
 import (
-	"scia.tools/internal/buildsteps"
+	"scia.tools/internal/symbols"
 	"scia.tools/internal/tool"
 )
 
-func main() { tool.Main(buildsteps.LLDB) }
+func main() { tool.Main(symbols.LLDB) }

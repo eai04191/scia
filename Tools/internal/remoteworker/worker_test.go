@@ -310,6 +310,36 @@ func TestSlotPreference(t *testing.T) {
 	}
 }
 
+// hangUp は、終わりを伝えられると、すぐに接続を閉じる手元の側。
+type hangUp struct{ cancel context.CancelCauseFunc }
+
+func (h hangUp) Write(data []byte) (int, error) {
+	h.cancel(errLost)
+	return len(data), nil
+}
+
+func TestSymbolsAreKeptAfterTheAskerHangsUp(t *testing.T) {
+	ctx, cancel := context.WithCancelCause(t.Context())
+	w := startedJob(t, ctx, "")
+	w.conn, w.products = remotejob.NewConn(nil, hangUp{cancel}), []string{"DerivedData/Scia.app"}
+	t.Setenv("HOME", w.home)
+	program, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := filepath.Join(w.copy.root, w.products[0])
+	writeFiles(t, map[string]string{filepath.Join(app, "Info.plist"): "", filepath.Join(w.home, "bin/xcrun"): "#!/bin/sh\nmkdir -p \"$3/Contents/Resources/DWARF\" && touch \"$3/Contents/Resources/DWARF/Scia\"\n"})
+	if err := os.Symlink(program, filepath.Join(app, "Scia.debug.dylib")); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.report(remotejob.Event{Name: remotejob.EventDone}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if kept, _ := filepath.Glob(w.base("symbols/*.dSYM")); ctx.Err() == nil || len(kept) != 1 {
+		t.Fatalf("kept %v", kept)
+	}
+}
+
 func TestSimulatorThatDoesNotAnswerIsNotWaitedForever(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
 	defer cancel()

@@ -88,6 +88,8 @@ Tools/run test-dispatch remote-build -- xcodebuild -project Scia.xcodeproj -sche
 
 証明書で署名するビルドは、証明書が別のMacにないので、`make archive`、`make testflight`、実機の`make promo`のほかは、agentのシェルではできない。実機向けのビルドも、`MAC_SIGN_IDENTITY`を付けた`make mac-build`も同じ。実機向けにコンパイルできるかは`-destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO`を付けて確かめる。
 
+`Tools/run lldb`は、調べるアプリが別のMacでビルドしたものなら、行のブレークポイント、変数の表示、Swiftの式に要るデバッグ情報を受け取って`DerivedData/symbols`に置く。最初の1回は30秒ほどかかる。`expr -l objc`だけなら受け取らない。コンパイルキャッシュを使わないビルドのアプリでは、Swiftの式を初めて使うときに`Ignoring missing VFS file`の警告が2つ出るが、式は使える。別のMacには最近ビルドした10個ほどのアプリの分が残っている。残っていなければ、ビルドし直して入れ直す。
+
 ### SciaCoreのテストだけを走らせる
 
 SciaCoreのテストを書きながら繰り返し走らせるときは、次の形でも頼める。落ちたテストの名前と理由、コンパイルエラー、テストが出力した行だけを返す。
@@ -170,7 +172,8 @@ SciaLintのビルド（`Tools/run scia-lint-tool`）がまだない作業コピ�
 
 - 作業コピーのビルドの結果（`DerivedData`と`.build`）は、合わせて8GBを超えたら、4GBに収まるまで消す。作業コピーは受け取った中身で置き換えるが、`.gitignore`の対象は残すので、消さないと溜まり続ける。結果を返したあと、枠ごとに1時間に1回だけ測る
 - Sciaでない中身の作業コピーは、枠ごとに新しく使ったものから2つ残す。1つに残すビルドの結果は2GBまで
-- 走らせる前にディスクの空きが10GBを切っていれば、1時間より前の`~/scia/apps`（この仕組みより前の入口が使う）を消し、使われていない枠のビルドの結果を、長く使っていない枠から順に消す（`Tools/internal/remoteworker/cleanup.go`）
+- 走らせる前にディスクの空きが10GBを切っていれば、1時間より前の`~/scia/symbols`と`~/scia/apps`（この仕組みより前の入口が使う）を消し、使われていない枠のビルドの結果を、長く使っていない枠から順に消す（`Tools/internal/remoteworker/cleanup.go`）
+- `Tools/run lldb`で使うデバッグ情報は、手元に返したアプリの分を`~/scia/symbols`に、新しいものから10個のアプリの分だけ残す。1つのアプリで140MBほど
 - 端末を使う回では初めに端末のキャッシュを片付ける（「端末のキャッシュの片付け」）。`boot()`が起動し直す
 
 ## 手元の端末

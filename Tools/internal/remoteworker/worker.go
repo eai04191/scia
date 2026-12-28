@@ -12,6 +12,7 @@ import (
 	"scia.tools/internal/remotejob"
 	"scia.tools/internal/simcache"
 	"scia.tools/internal/steptime"
+	"scia.tools/internal/symbols"
 	"scia.tools/internal/tool"
 	"slices"
 	"strconv"
@@ -50,6 +51,10 @@ type worker struct {
 	copyLock   *os.File
 	steps, log string
 	down       bool
+	// 手元に返したビルドの結果
+	products []string
+	// そのうちのアプリの、残すと決めたデバッグ情報
+	symbols symbols.Reservation
 	// 枠を取った時刻
 	started time.Time
 	// 何も出力せずに動き続けるテストを、固まったとみなす長さ
@@ -481,6 +486,16 @@ func (w *worker) serve() error {
 	}
 	w.output.close()
 	w.sendSteps()
+	return w.report(done, err)
+}
+
+// report は、回の終わりを手元に伝え、枠のロックを持ったまま片付ける。
+func (w *worker) report(done remotejob.Event, err error) error {
+	// 終わりを伝えると、手元は接続を閉じるので、続けて片付けるかは先に決める。
+	tidies := w.slot != nil && w.ctx.Err() == nil
+	if tidies {
+		w.reserveSymbols()
+	}
 	var refusal refusal
 	switch {
 	case errors.Is(err, errLost):
@@ -496,7 +511,7 @@ func (w *worker) serve() error {
 	default:
 		err = w.event(done)
 	}
-	if w.slot != nil && w.ctx.Err() == nil {
+	if tidies {
 		w.tidy()
 	}
 	return err
