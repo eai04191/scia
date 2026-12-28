@@ -67,7 +67,7 @@ SciaCoreだけで、iOSのアプリ（`App/Sources`）とは別のUI（AppKitの
 - 一覧のモデルは`init(…session:…)`で作る。作るとセッションに登録され、次のことを自分で行うので、UIは伝えなくてよい
   - 削除、編集、お気に入りなどで変わった投稿、ミュートかブロックをした人、ミュートしたハッシュタグを反映する
   - 最初か続きの読み込みに失敗したままなら、電波が戻ったときとレート制限が明けたときに読む。待っても直らない失敗も読むかは、一覧によって違う（[notices.md](notices.md)の「場面ごと」）
-  - トークンが無効と分かったら、新しく読むのをやめる。もう送っていた読み込みは、`FeedTimelineModel`と`NotificationsModel`では止まる。ほかの一覧では続き、届いた分が並ぶ
+  - トークンが無効と分かったら、新しく読むのをやめる。`FeedTimelineModel`と`NotificationsModel`では、もう送っていた読み込みも止まる。ほかの一覧では続き、届いた分が並ぶ
 - `session`を受け取らない一覧（`ThreadModel`と、UIが自分で投稿を並べる画面）は、`session.statuses.register(_:)`で登録すると、変わった投稿、ミュートかブロックをした人、ミュートしたハッシュタグを受け取る。`ThreadModel`は`session.register(_:)`でも登録すると、トークンが無効と分かったときに、末尾の読み込み中と失敗を「ログインし直す」に替える
 - アカウントの設定（`onPreferencesLoad`）は、注意書きを最初から開くか（`ServerPreferences.expandsSpoilers`を`SpoilerExpansion`へ）に使う。アニメーションを再生するかとメディアの表示は、セッションが設定（`AppSettings`）へ保存する。添付ファイルをぼかすかは`MediaCovers`に`AppSettings.mediaDisplay`を渡して決める
 - `tasks: TaskScope`を受け取るモデル（`ThreadModel`、`FiltersModel`、`NotificationPolicyModel`など）には、`session.tasks.child()`を渡す。`TaskScope`は手放すと閉じるので、画面を閉じたときに`close()`を呼ばなくてよい。モデルを所有するオブジェクトが解放されれば、読み込みもストリーミングの購読も止まる。設定の変更、ブロック、取り消しのような、使う人が選んだ変更の送信だけは止めず、送り終えるまでモデルが残る
@@ -122,7 +122,7 @@ SciaCoreだけで、iOSのアプリ（`App/Sources`）とは別のUI（AppKitの
 ## 投稿
 
 - 投稿欄は`ComposeModel`。`AccountSession.applyComposeDefaults(to:)`が済むまで`canPost`はfalseのまま。値だけが要るときは`composeDefaults()`で読む。書き始めたときに待たせないよう、セッションを始めたら`preloadComposeDefaults()`で先に読んでおく
-  - 本文、注意書き、投票の選択肢の入力欄で、取り消しかやり直しをしたら`didUndoEditing()`、切り取りかコピーをしたら`noteCopiedText(_:)`、ペーストしたら`didPaste(_:token:)`を呼ぶ。本文を全部選択して1文字に打ち替えたときは、入力欄の文字が変わったあとに、`text`を空にしてから、打った文字を入れる。文字が変わる前に空にすると、空にした本文が入力欄へ書き戻され、取り消しても前の文が戻らないことがある。打った文字をいつもどおり`text`に入れてから、空にして入れ直すと、消した文として残るのが前の文ではなく打った1文字になり、取り消して前の文が戻っても、公開範囲は広いまま残る。2文字以上に替わるとき、絵文字ピッカーなどから入れた文字に置き換えるとき、注意書きと投票の選択肢を打ち替えるときは、空にしない。全部消したら引き継いだ公開範囲を忘れ、消した文が戻ったら範囲も戻すため（[custom-visibility.md](custom-visibility.md)の「書きかけの投稿欄」）。文字が変わったことだけでは、戻したのか打ち直したのか見分けられない
+  - 本文、注意書き、投票の選択肢の入力欄で文が変わったら、`inputDidChange(_:in:replacing:caret:by:startsUndo:)`に、変わったあとの文とカーソルの位置を渡し、取り消しかやり直しで変わったなら、そのどちらかも渡す。続けて打った文字のように、前の変更と一緒に1回の取り消しで戻る変更なら、`startsUndo`にfalseを渡す。選択した文が、打った文字（変換を始めた文字を含む）やペーストした文字などに置き換わったときは、変わる前に選択していた範囲も渡す。全部消すか全部置き換えたら引き継いだ公開範囲を忘れるため（[custom-visibility.md](custom-visibility.md)の「書きかけの投稿欄」）で、文が変わったことだけでは、置き換えたのか書き足したのかを見分けられない。変換中の文字が別の文字に変わったとき、取り消しかやり直しをしたとき、作文ツールで書き換えたときは、置き換えに数えないので、範囲を渡さない
   - `WritingAccountSwitcher`が返信先か引用元を探した結果を下書きに入れると、`text`の宛先も替わる。同じ処理の中で`onTargetResolved`が呼ばれるので、入力欄の文をそこで入れ替える。`text`をObservationで追って次の処理で入れ替えると、その前に打った文字と一緒に、入力欄に残っている前の宛先が`text`へ書き戻される
 - 下書き（`ComposeModel`）は、アカウントの画面一式ではなくウィンドウが持つ。送った結果は送り始めたときの`ComposeAccount`の`onSubmitted`、`onScheduleRewritten`、`onRedraftDeleted`に渡る（[compose.md](compose.md)の「アカウントを変えるとき」）
 - 書いているアカウントを替えるのは`WritingAccountSwitcher`。画面一式ごとに1つ作り、アカウントを替えて画面一式を作り直したら、前の画面一式を止めてから`rebind()`、「投稿するアカウント」で選択したら`choose(_:)`を呼ぶ。返信先と引用元を新しいサーバーで探すのも、入れた下書きの返信先と引用元を読み込むのも、書いているほかのアカウントからログアウトしたときに戻すのも、ここで行う。作らないと、返信先や引用元の付いた下書きを入れたあと、投稿できないままになる
@@ -130,6 +130,8 @@ SciaCoreだけで、iOSのアプリ（`App/Sources`）とは別のUI（AppKitの
 - 送れた結果（`onSubmitted`）は`session.statuses.reflect(_:usingTagsIn:)`に渡す。どの一覧へ配るかはそこで決まる
 - 返信、引用、編集、再投稿、予約の再投稿、ほかのアカウントでのメンションを始めるときと、共有されたものやクラッシュの報告など、渡された下書きを入れるときは、どれも`ComposeStarter`を通す。書きかけの投稿欄で、進むか、確かめるか、断るかを決め、引用できるか分からない投稿と、編集や再投稿の元の本文を、始める前に読む。選択したアカウントからログアウトしていれば始めない。UIが書くのは、確認や断りの出し方（`ComposeStarter.Screen`）と、始めるときに`ComposeModel`を呼んで投稿欄を開くところだけ。確認を閉じたら、ボタンを選択せずに閉じられたときも、必ず1回答えを渡す。渡さないと、前に選択した操作の応答が届いても続きが始まらない。聞いている間に投稿欄が替わっていれば決め直すので、答えを渡した中で、次の確認か断りが呼ばれることがある
   - 応答を待つ間に別のものを始めたら、前に選択したものは始めず、断りも失敗も伝えない。待たずに始める返信なども通さないと、書いている返信が、あとから届いた応答で引用に替わる
+  - 前に選択したものが読めないか断られたら、後から選択したものの確認を出している間でも、断りか失敗を伝える。確認が出たまま重ねて出せるようにする
+  - 渡された下書きが入ったかを`insert(_:write:cancel:)`に返す。共有されたメディアのように、サーバーの設定を読み終えるまで添付できるかが決まらないものは`insertMedia(_:attach:cancel:)`で入れ、1つでも添付できたら`onAttached`を1回呼ぶ。呼ぶと、前に選択した操作のうち、まだ始まっていないものが止まる
   - 書いている下書きに文を足すだけの操作（今のアカウントのメンション、ハッシュタグ）は、通さずに`ComposeModel`へ足す
 - 投稿欄の文言: 本文の上のラベル（返信先、引用元、編集、再投稿）は`ComposeModel.contextChip`、投稿ボタンの名前は`sendButtonTitle`、添付の状態は`ComposeAttachmentStatus.title`、絵文字のパレットの見出しは`EmojiPaletteSection.Kind.title`。添付を縮小した、ペーストした添付を足さなかった、ビューアでの添付の状態のチップは`Notice.mediaReduced(_:)`、`Notice.pastedMediaSkipped(_:)`、`Notice.draftStatus(_:progress:reduction:showFailure:)`
 - メディアのサービスは`session.composeMediaService(makeThumbnail:)`、削除して再投稿するサービスは`session.composeRedraftService()`。UIは添付のサムネイルの作り方だけを渡す。ほかのアカウントで書くときは、`ComposeMediaService(client:settings:tuning:makeThumbnail:)`と`ComposeRedraftService(client:)`にそのアカウントのクライアントを渡す
