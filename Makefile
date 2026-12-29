@@ -14,7 +14,7 @@ endif
 # 値はXcodeがStringListとして空白で分けるので、二重引用符で囲み、シェルが分けないよう一重引用符で囲む
 CACHE_XCCONFIG := -xcconfig Config/Cache.xcconfig SCIA_COMPILATION_CACHE=$(COMPILATION_CACHE) 'SWIFT_OTHER_PREFIX_MAPPINGS="$(CURDIR)=/^wt"' 'CLANG_OTHER_PREFIX_MAPPINGS="$(CURDIR)=/^wt"'
 
-.PHONY: generate app-info check-app-info strings check-strings proto check-proto setting-keys check-settings-compat test-settings-compat lint test-lint test-sim-guard test-report-image-guard test-what-to-test test-coined-words test-pause-comma test-agent-workflow test-core test-core-here test-memory-cache test-release build-release-strict build warnings test test-here test-on-sim sim-keyboard scenario-build scenario-setup scenario-reset scenario-run archive testflight testflight-external promo readme-screenshots readme-icons update-known-servers check check-here check-steps check-test check-test-here hooks scheduled-push scheduled-push-uninstall menu-editor clean
+.PHONY: generate app-info check-app-info strings check-strings proto check-proto setting-keys check-settings-compat test-settings-compat lint test-lint test-sim-guard test-what-to-test test-coined-words test-pause-comma test-agent-workflow test-core test-core-here test-memory-cache test-release build-release-strict build warnings test test-here test-on-sim sim-keyboard scenario-build scenario-setup scenario-reset scenario-run archive testflight testflight-external promo readme-screenshots readme-icons update-known-servers check check-here check-steps check-test check-test-here hooks scheduled-push scheduled-push-uninstall menu-editor clean
 
 ## project.ymlからXcodeプロジェクトを生成する
 generate:
@@ -83,10 +83,6 @@ test-lint:
 ## 借りていない端末への命令を止めるhook（Tools/run sim-lease-guard）の、コマンドから端末を読み取る部分のテスト
 test-sim-guard:
 	Tools/run sim-lease-guard --self-test
-
-## 画像を送らずに終えるターンを止めるhook（Tools/run report-image-guard）の、ターンの読み方と止める条件のテスト
-test-report-image-guard:
-	Tools/run report-image-guard --self-test
 
 ## TestFlightのWhat to Testを書き出す部分（Tools/run what-to-test）の、生成に渡す差分と本文の文字数の収め方のテスト
 test-what-to-test:
