@@ -88,7 +88,7 @@ test-sim-guard:
 test-what-to-test:
 	Tools/run what-to-test --self-test
 
-## 造語の検査（Tools/run check-coined-words）と表示の置き換え（.claude/skills/display-word-filter）の、書き直した言い方を見つけ、同じ綴りで別の意味の語を見逃すことのテスト
+## 造語の検査（Tools/run check-coined-words）と応答の置き換え（.claude/skills/display-word-filter）の、書き直した言い方を見つけ、同じ綴りで別の意味の語を見逃すことのテスト
 test-coined-words:
 	Tools/run check-coined-words --self-test
 	node --test Tools/tests/display-word-filter.test.mjs
