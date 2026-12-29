@@ -6,8 +6,20 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
+
 	"scia.tools/internal/tool"
 )
+
+// 元のcheckoutには別のbranchや編集中のファイルがあるので、Tools/runもpushしたcommitから取り出す。
+const pushAndPublish = `set -euo pipefail
+head=$("$1" rev-parse --verify refs/heads/main)
+"$1" push origin "$head:refs/heads/main"
+dir=$(mktemp -d)
+trap 'rm -rf "$dir"' EXIT
+"$1" archive "$head" Tools Packages | tar -xf - -C "$dir"
+"$dir/Tools/run" what-to-test publish "$head"
+`
 
 func ScheduledPush(args []string) error {
 	if len(args) != 1 || (args[0] != "install" && args[0] != "uninstall") {
@@ -58,6 +70,14 @@ func ScheduledPush(args []string) error {
 	if err != nil {
 		return fmt.Errorf("git-lfsが見つかりません（pre-pushのhookが使う）")
 	}
+	paths := []string{filepath.Dir(lfs), "/usr/bin", "/bin"}
+	for _, name := range []string{"go", "gh", "codex"} {
+		path, err := exec.LookPath(name)
+		if err != nil {
+			return err
+		}
+		paths = append(paths, filepath.Dir(path))
+	}
 	for _, dir := range []string{filepath.Dir(plist), filepath.Dir(log)} {
 		if err := os.MkdirAll(dir, 0755); err != nil {
 			return err
@@ -65,12 +85,19 @@ func ScheduledPush(args []string) error {
 	}
 	config := struct {
 		Label                              string
+		WorkingDirectory                   string
 		ProgramArguments                   []string
 		EnvironmentVariables               struct{ PATH string }
 		StartCalendarInterval              struct{ Hour, Minute int }
 		StandardOutPath, StandardErrorPath string
-	}{Label: label, ProgramArguments: []string{gitPath, "-C", repo, "push", "origin", "refs/heads/main:refs/heads/main"}, StandardOutPath: log, StandardErrorPath: log}
-	config.EnvironmentVariables.PATH = filepath.Dir(lfs) + ":/usr/bin:/bin"
+	}{
+		Label:             label,
+		WorkingDirectory:  repo,
+		ProgramArguments:  []string{"/bin/bash", "-c", pushAndPublish, label, gitPath},
+		StandardOutPath:   log,
+		StandardErrorPath: log,
+	}
+	config.EnvironmentVariables.PATH = strings.Join(paths, ":")
 	config.StartCalendarInterval.Hour = 4
 	config.StartCalendarInterval.Minute = 50
 	data, err := json.Marshal(config)

@@ -10,10 +10,11 @@
 # リポジトリに置く値:
 # - variables.DEVELOPMENT_TEAM: チームID
 # - variables.TESTFLIGHT_EXTERNAL_GROUP: ビルドを足す外部テストのグループの名前
+# - variables.TESTFLIGHT_NOTES: 自動push後にMacで生成したWhat to Test。前回と今回のSHAが一致する場合だけ使う
 # - secrets.APP_STORE_CONNECT_KEY_ID / APP_STORE_CONNECT_ISSUER_ID: App Store ConnectのAPIキーのIDと発行者ID
 # - secrets.APP_STORE_CONNECT_KEY: APIキーの.p8の中身
 # - secrets.DEVELOPMENT_CERTIFICATE_P12: 開発用の証明書と秘密鍵を書き出した.p12をbase64にしたもの
-# - secrets.OPENAI_API_KEY: What to Testを生成するOpenAI APIキー
+# - secrets.OPENAI_API_KEY: 対象のWhat to Testがなければ生成に使うOpenAI APIキー
 # - secrets.DEVELOPMENT_CERTIFICATE_PASSWORD: .p12のパスワード
 name: TestFlight
 
@@ -96,17 +97,25 @@ jobs:
           cache-dependency-path: Tools/go.sum
 
       # 外部審査の都合で配布されなかった回も、前回の成功したアップロードとして差分の起点にする。
-      - name: Prepare build differences and settings paths
+      - name: Load matching notes or prepare build differences and settings paths
         id: prepare
         if: ${{ env.LAST != '' }}
         env:
           DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+          TESTFLIGHT_NOTES: ${{ vars.TESTFLIGHT_NOTES }}
         run: |
+          notes="$RUNNER_TEMP/what-to-test.json"
+          Tools/run what-to-test restore "$LAST" "$GITHUB_SHA" > "$notes"
+          if [ -s "$notes" ]; then
+            exit 0
+          fi
           inputs="$RUNNER_TEMP/what-to-test-inputs"
           Tools/run what-to-test prepare "$LAST" "$GITHUB_SHA" "$inputs"
           if [ -s "$inputs/files.txt" ]; then
             swift run --package-path Tools/TestFlightSettings settings-paths > "$inputs/settings-paths.txt"
             echo 'generate=true' >> "$GITHUB_OUTPUT"
+          else
+            printf '%s' '{"features":[],"fixes":[]}' > "$notes"
           fi
 
       - name: Generate Japanese release notes
@@ -124,16 +133,11 @@ jobs:
 
       - name: Format What to Test
         id: notes
-        env:
-          GENERATE: ${{ steps.prepare.outputs.generate }}
         run: |
           file="$RUNNER_TEMP/what-to-test.txt"
           if [ -z "$LAST" ]; then
             echo 'Sciaのベータ版です。' > "$file"
           else
-            if [ "$GENERATE" != true ]; then
-              printf '%s' '{"features":[],"fixes":[]}' > "$RUNNER_TEMP/what-to-test.json"
-            fi
             Tools/run what-to-test render "$RUNNER_TEMP/what-to-test.json" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/$LAST...$GITHUB_SHA" > "$file"
           fi
           delimiter=$(uuidgen)

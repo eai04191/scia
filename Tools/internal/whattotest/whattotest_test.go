@@ -106,3 +106,15 @@ func TestPrepareUsesBuildSnapshotsAndExcludesServerList(t *testing.T) {
 		}
 	}
 }
+
+func TestMatchesRequiresBothCommitsAndUsableNotes(t *testing.T) {
+	saved := []byte(`{"base":"prev","head":"now","features":[],"fixes":["修正"]}`)
+	if !matches(saved, "prev", "now") || matches(saved, "older", "now") || matches(saved, "prev", "next") {
+		t.Fatal("the comparison must match exactly")
+	}
+	for _, raw := range []string{"", "broken", `{"features":[],"fixes":[]}`, `{"base":"prev","head":"now","features":[]}`, `{"base":"prev","head":"now","features":[],"fixes":[" "]}`} {
+		if matches([]byte(raw), "prev", "now") {
+			t.Fatalf("accepted %q", raw)
+		}
+	}
+}

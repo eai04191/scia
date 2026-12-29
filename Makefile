@@ -359,7 +359,8 @@ hooks:
 	ln -sfn ../../Tools/git-hooks/reference-transaction "$$(git rev-parse --git-common-dir)/hooks/reference-transaction"
 	ln -sfn ../../Tools/git-hooks/commit-msg "$$(git rev-parse --git-common-dir)/hooks/commit-msg"
 
-## 毎朝4:50に、ローカルのmainをoriginへpushするLaunchAgentを入れる。外すのはscheduled-push-uninstall
+## 毎朝4:50にローカルのmainをoriginへpushし、TestFlightのWhat to Testを作るLaunchAgentを入れる。以前の設定もこのコマンドで更新する。外すのはscheduled-push-uninstall
+## ChatGPTでログインしたcodexと、Actionsの読み取り・リポジトリ変数の読み書きができるghが必要。5:00の配布に間に合わなければCIでAPIを使って生成する
 scheduled-push:
 	Tools/run scheduled-push install
 

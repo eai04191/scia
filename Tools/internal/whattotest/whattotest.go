@@ -60,17 +60,40 @@ func exportSnapshot(rev, dir string) error {
 }
 
 type notes struct {
+	Base     string   `json:"base,omitempty"`
+	Head     string   `json:"head,omitempty"`
 	Features []string `json:"features"`
 	Fixes    []string `json:"fixes"`
 }
 
-func render(raw []byte, url string, limit int) (string, error) {
+func parseNotes(raw []byte) (notes, error) {
 	var n notes
 	if err := json.Unmarshal(raw, &n); err != nil {
-		return "", err
+		return notes{}, err
 	}
 	if n.Features == nil || n.Fixes == nil {
-		return "", fmt.Errorf("What to Testの生成結果にfeaturesかfixesがない")
+		return notes{}, fmt.Errorf("What to Testの生成結果にfeaturesかfixesがない")
+	}
+	for _, entries := range [][]string{n.Features, n.Fixes} {
+		for i, entry := range entries {
+			entries[i] = strings.TrimSpace(entry)
+			if entries[i] == "" || strings.ContainsAny(entries[i], "\r\n") {
+				return notes{}, fmt.Errorf("What to Testの項目が空か、改行を含んでいる")
+			}
+		}
+	}
+	return n, nil
+}
+
+func matches(raw []byte, base, head string) bool {
+	n, err := parseNotes(raw)
+	return err == nil && base != "" && head != "" && n.Base == base && n.Head == head
+}
+
+func render(raw []byte, url string, limit int) (string, error) {
+	n, err := parseNotes(raw)
+	if err != nil {
+		return "", err
 	}
 	var lines []string
 	for _, section := range []struct {
@@ -78,10 +101,6 @@ func render(raw []byte, url string, limit int) (string, error) {
 		entries []string
 	}{{"新機能・改善", n.Features}, {"不具合修正", n.Fixes}} {
 		for i, entry := range section.entries {
-			entry = strings.TrimSpace(entry)
-			if entry == "" || strings.ContainsAny(entry, "\r\n") {
-				return "", fmt.Errorf("What to Testの項目が空か、改行を含んでいる")
-			}
 			line := "・" + entry
 			if i == 0 {
 				line = section.title + "\n" + line
@@ -117,6 +136,17 @@ func Run(args []string) error {
 	if handled, err := tool.SelfTest(args, "whattotest", "self-test OK"); handled {
 		return err
 	}
+	if len(args) == 2 && args[0] == "publish" {
+		return publish(args[1])
+	}
+	if len(args) == 3 && args[0] == "restore" {
+		raw := []byte(os.Getenv("TESTFLIGHT_NOTES"))
+		if matches(raw, args[1], args[2]) {
+			_, err := os.Stdout.Write(raw)
+			return err
+		}
+		return nil
+	}
 	if len(args) == 4 && args[0] == "prepare" {
 		return prepare(args[1], args[2], args[3])
 	}
@@ -132,5 +162,5 @@ func Run(args []string) error {
 		_, err = fmt.Fprintln(os.Stdout, result)
 		return err
 	}
-	return fmt.Errorf("使い方: what-to-test prepare <前回のSHA> <今回のSHA> <資料の保存先> | render <生成結果のJSON> <比較ページのURL>")
+	return fmt.Errorf("使い方: what-to-test publish <pushしたSHA> | restore <前回のSHA> <今回のSHA> | prepare <前回のSHA> <今回のSHA> <資料の保存先> | render <生成結果のJSON> <比較ページのURL>")
 }
