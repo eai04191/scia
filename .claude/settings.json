@@ -13,7 +13,7 @@
     ],
     "PreToolUse": [
       {
-        "matcher": "Bash|Monitor|mcp__terminal__run_in_terminal|mcp__Claude_Code_iOS_Simulator__build|mcp__Claude_Code_iOS_Simulator__control",
+        "matcher": "Bash|Monitor|mcp__t3-code__device_open|mcp__t3-code__device_close",
         "hooks": [
           {
             "type": "command",
@@ -23,7 +23,7 @@
         ]
       },
       {
-        "matcher": "Agent",
+        "matcher": "Agent|mcp__t3-code__delegate_task",
         "hooks": [
           {
             "type": "command",

@@ -63,7 +63,7 @@ func TestLocalBuilds(t *testing.T) {
 	}
 }
 
-func TestLeaseGuardStopsBuildsOfEveryTool(t *testing.T) {
+func TestLeaseGuardStopsBuilds(t *testing.T) {
 	commandtest.OpenSources(t)
 	dir := t.TempDir()
 	dir, err := filepath.EvalSymlinks(dir)
@@ -114,7 +114,6 @@ func TestLeaseGuardStopsBuildsOfEveryTool(t *testing.T) {
 		{"swift outside the repository", "Bash", "claude", outside, map[string]string{"command": "swift test"}, entry + " remote --root " + outside + " --\n"},
 		{"swift in a place the text does not tell", "Bash", "claude", outside, map[string]string{"command": "cd $COPY && swift test"}, entry + " remote --\n"},
 		{"swift in a monitor", "Monitor", "claude", root, map[string]string{"command": "swift build"}, entry + " remote --\n"},
-		{"terminal panel", terminalTool, "claude", outside, map[string]string{"command": "make lint", "cwd": root}, entry + " make\n"},
 		{"codex", "Bash", "codex", root, map[string]string{"command": "make lint"}, entry + " make\n"},
 		{"codex, chosen tests", "Bash", "codex", root, map[string]string{"command": "make test ONLY=A"}, entry + " make\n"},
 		{"codex, tool on a simulator", "Bash", "codex", root, map[string]string{"command": "Tools/run system-ui-check 'Scia 1'"}, entry + " make test\n"},
@@ -131,17 +130,6 @@ func TestLeaseGuardStopsBuildsOfEveryTool(t *testing.T) {
 		{"xcodebuild with a path the shell expands", "Bash", "claude", outside, map[string]string{"command": "xcodebuild -project ~/App.xcodeproj build"}, "\n  " + entry + " remote-build --root " + outside + " --\n"},
 		{"codex, target outside the table", "Bash", "codex", root, map[string]string{"command": "make mac-app NAME=App"}, entry + " make\n"},
 		{"codex, target outside the table that builds nothing", "Bash", "codex", root, map[string]string{"command": "make generate"}, ""},
-		{"build of the simulator tool", simulatorBuildTool, "claude", root, map[string]string{"action": "build", "project_path": filepath.Join(root, "Scia.xcodeproj"), "scheme": "Scia"}, "\n  make build\n"},
-		{"build of another worktree by the simulator tool", simulatorBuildTool, "claude", root, map[string]string{"action": "build", "project_path": filepath.Join(clone, "Scia.xcodeproj"), "scheme": "Scia"}, "\n  cd " + clone + " && make build\n"},
-		{"build by the simulator tool from a package", simulatorBuildTool, "claude", filepath.Join(root, "Packages/SciaCore"), map[string]string{"action": "build", "project_path": filepath.Join(root, "Scia.xcodeproj"), "configuration": "Debug"}, "\n  cd " + root + " && make build\n"},
-		{"Release build by the simulator tool", simulatorBuildTool, "claude", root, map[string]string{"action": "build", "project_path": filepath.Join(root, "Scia.xcodeproj"), "scheme": "Scia", "configuration": "Release"},
-			entry + " remote-build -- xcodebuild -derivedDataPath DerivedData -project Scia.xcodeproj -scheme Scia -configuration Release -destination generic/platform='iOS Simulator' build\n"},
-		{"Release build without a scheme by the simulator tool", simulatorBuildTool, "claude", root, map[string]string{"action": "build", "project_path": filepath.Join(root, "Scia.xcodeproj"), "configuration": "Release"}, " -project Scia.xcodeproj -scheme Scia -configuration Release "},
-		{"Release build without a project by the simulator tool", simulatorBuildTool, "claude", root, map[string]string{"action": "build", "configuration": "Release"}, " -- xcodebuild -derivedDataPath DerivedData -scheme Scia -configuration Release "},
-		{"build of another scheme by the simulator tool", simulatorBuildTool, "claude", root, map[string]string{"action": "build", "project_path": filepath.Join(root, "Scia.xcodeproj"), "scheme": "SciaPromo"}, " -scheme SciaPromo -configuration Debug "},
-		{"build of another project by the simulator tool", simulatorBuildTool, "claude", root, map[string]string{"action": "build", "project_path": filepath.Join(outside, "App.xcodeproj"), "scheme": "An App"},
-			"cd " + outside + " && " + entry + " remote-build --root " + outside + " -- xcodebuild -derivedDataPath DerivedData -project App.xcodeproj -scheme 'An App' -configuration Debug -destination generic/platform='iOS Simulator' build\n"},
-		{"status of a build of the simulator tool", simulatorBuildTool, "claude", root, map[string]string{"action": "build_status", "build_id": "1"}, ""},
 		{"codex, query", "Bash", "codex", root, map[string]string{"command": "swift --version && make generate"}, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

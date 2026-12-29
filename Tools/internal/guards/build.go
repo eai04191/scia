@@ -11,19 +11,13 @@ import (
 	"scia.tools/internal/buildcommand"
 	"scia.tools/internal/shelltext"
 	"scia.tools/internal/tool"
-	"scia.tools/internal/transcript"
 	"slices"
 	"strings"
 	"time"
 )
 
-// このMacのシェルでコマンドを走らせるツール。terminalToolのシェルには、SessionStartのhookが用意したPATHが届かない
-const terminalTool = "mcp__terminal__run_in_terminal"
-
-// 本物のxcodebuildでビルドするツール
-const simulatorBuildTool = "mcp__Claude_Code_iOS_Simulator__build"
-
-var shellTools = []string{"Bash", "Monitor", terminalTool}
+// このMacのシェルでコマンドを走らせるツール
+var shellTools = []string{"Bash", "Monitor"}
 
 // 入口に、このMacで走らせると決めさせる環境変数。使ってよいのは、ユーザーのシェルだけ
 const forcesHere = "SCIA_REMOTE_TEST=local"
@@ -188,7 +182,7 @@ func stopBuild(p Payload, text, directory string) error {
 	if err != nil || home == "" {
 		return err
 	}
-	found := localBuild(text, directory, p.ToolName != terminalTool && agentshell.Shimmed(home, p.Session))
+	found := localBuild(text, directory, agentshell.Shimmed(home, p.Session))
 	if found == nil {
 		return nil
 	}
@@ -212,58 +206,4 @@ func preparedEntry(home string) string {
 		fmt.Fprintf(os.Stderr, "別のMacに頼むコマンドを用意できませんでした: %v\n", err)
 	}
 	return agentshell.Entry(home)
-}
-
-// stopSimulatorBuild は、シミュレーターのツールのビルドを止める。
-func stopSimulatorBuild(p Payload) error {
-	if transcript.String(p.ToolInput, "action") == "build_status" {
-		return nil
-	}
-	home, err := agentshell.Home()
-	if err != nil || home == "" {
-		return err
-	}
-	fmt.Fprint(os.Stderr, agentshim.Explanation("シミュレーターのツールのビルド", "代わりに次を打つと別のMacでビルドし、アプリが手元に届きます。届いた.appは、シミュレーターのツールのlaunchのapp_pathに渡します。\n  "+simulatorBuild(p, preparedEntry(home))))
-	return tool.ExitCode(2)
-}
-
-// simulatorBuild は、シミュレーターのツールに頼まれたビルドの代わりに打つものを返す。
-func simulatorBuild(p Payload, entry string) string {
-	option, path := "-project", transcript.String(p.ToolInput, "project_path")
-	if workspace := transcript.String(p.ToolInput, "workspace_path"); workspace != "" {
-		option, path = "-workspace", workspace
-	}
-	directory := p.CWD
-	if path != "" {
-		if !filepath.IsAbs(path) {
-			path = filepath.Join(p.CWD, path)
-		}
-		directory = filepath.Dir(path)
-	}
-	scheme, configuration := transcript.String(p.ToolInput, "scheme"), transcript.String(p.ToolInput, "configuration")
-	if configuration == "" {
-		configuration = "Debug"
-	}
-	start := agentshim.Words([]string{"cd", directory}) + " && "
-	if directory == p.CWD {
-		start = ""
-	}
-	if buildcommand.IsScia(directory) && (scheme == "" || scheme == "Scia") && configuration == "Debug" {
-		return start + "make build"
-	}
-	command := []string{"xcodebuild"}
-	if path != "" {
-		command = append(command, option, filepath.Base(path))
-	}
-	if scheme == "" && buildcommand.IsScia(directory) {
-		scheme = "Scia"
-	}
-	if scheme != "" {
-		command = append(command, "-scheme", scheme)
-	}
-	prefix, command, err := agentshim.Route(entry, append(command, "-configuration", configuration, "-destination", "generic/platform=iOS Simulator", "build"), directory)
-	if err != nil {
-		return err.Error()
-	}
-	return start + prefix + " " + agentshim.Words(command)
 }

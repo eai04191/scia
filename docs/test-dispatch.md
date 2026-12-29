@@ -23,12 +23,11 @@ Claude Codeのsessionが始まるとき、SessionStartのhook（`Tools/run agent
 | `make check-here`など、入口やほかのターゲットが走らせるターゲット | 止まり、代わりに打つターゲットが出る |
 | `swift build`、`swift test`、`swift run`、2ファイル以上の`swiftc` | 止まり、別のMacで走らせるコマンドが出る |
 | `xcodebuild`のビルドとテスト、`Tools/run promo-record`のような、中で`xcodebuild`を使うもの | 止まり、コンパイルだけを別のMacで走らせるコマンドが出る（「アプリをビルドする」の`remote-build`） |
-| シミュレーターのツールの`build` | 止まり、代わりに打つコマンドが出る |
 | `make test-tools`、`make generate`などの、Swiftをコンパイルしないターゲット、`swift --version`、`swift package show-dependencies`、`xcodebuild -version`などの照会、`xcodebuild -exportArchive`、1ファイルだけの`swiftc`、`swift <ファイル>` | 手元で走る |
 
-PATHを通らない呼び出し（`/usr/bin/swift`、`zsh -l`や`env -i`の中）とシミュレーターのツールは、PreToolUseのhook（`Tools/run sim-lease-guard`）が止める。打たれた文面と、それが走らせるシェルスクリプトの中身を読む。Codexと、Claude Codeのターミナルのツールのシェルにはこのコマンドが届かないので、hookが`make lint`なども止め、別のMacで走らせるコマンドを出す。このコマンドが届かないシェルでは、Pythonなどのスクリプトの中から起動したビルドは止まらない。
+PATHを通らない呼び出し（`/usr/bin/swift`、`zsh -l`や`env -i`の中）は、PreToolUseのhook（`Tools/run sim-lease-guard`）が止める。打たれた文面と、それが走らせるシェルスクリプトの中身を読む。Codexのシェルにはこのコマンドが届かないので、hookが`make lint`なども止め、別のMacで走らせるコマンドを出す。このコマンドが届かないシェルでは、Pythonなどのスクリプトの中から起動したビルドは止まらない。
 
-動いているsessionのworktreeにこの仕組みを取り込むと、シェルのhookはすぐに働く。代わりのコマンドがシェルに届くのと、`Monitor`、ターミナルのツール、シミュレーターのツールの`build`が止まるのは、sessionを始め直したあと。それまでは`make lint`なども止まり、別のMacで走らせるコマンドが出る。
+動いているsessionのworktreeにこの仕組みを取り込むと、シェルのhookはすぐに働く。代わりのコマンドがシェルに届くのと、`Monitor`のビルドが止まるのは、sessionを始め直したあと。それまでは`make lint`なども止まり、別のMacで走らせるコマンドが出る。
 
 ユーザーのターミナルでは`SIM`も`ONLY`も付けない`make check`、`make test`、`make check-test`が別のMacで走り、ほかはその場で走る。GitHub Actionsと別のMacの中で打ったものは、すべてその場で走る。
 

@@ -2,11 +2,21 @@
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Bash|mcp__Claude_Code_iOS_Simulator__control",
+        "matcher": "Bash|mcp__t3_code__device_open|mcp__t3_code__device_close",
         "hooks": [
           {
             "type": "command",
             "command": "\"$(git rev-parse --show-toplevel)/Tools/run\" sim-lease-guard",
+            "timeout": 20
+          }
+        ]
+      },
+      {
+        "matcher": "mcp__t3_code__delegate_task",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$(git rev-parse --show-toplevel)/Tools/run\" agent-isolation-guard",
             "timeout": 20
           }
         ]
