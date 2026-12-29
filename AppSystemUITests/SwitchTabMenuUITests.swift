@@ -12,9 +12,10 @@ final class SwitchTabMenuUITests: XCTestCase {
             throw XCTSkip("切り替えタブを長押しして出すメニューは、iOS 27以降にしかない")
         }
         let app = XCUIApplication()
+        // 端末に保存した設定があると、タブ構成の起動引数は読まれない。最後に見ていたタブが検索だと、切り替えタブも出ない。どちらも残っていない保存先で起動する。
         // 設定は起動引数でも渡せる。ダミーセッションのアカウントのタブ構成を、ホームと通知が通常タブ、ローカルと連合が切り替えタブになるよう指定する。
-        // 端末に残っていた切り替えタブの最終選択項目も、ローカルに固定する。
         app.launchArguments = [
+            "-usesTestDefaults", "YES",
             "-account.@me@dummy.invalid/tabLayout", "(item:home, item:notifications, more, item:local, item:federated)",
             "-account.@me@dummy.invalid/switchTabItem", "local",
         ]

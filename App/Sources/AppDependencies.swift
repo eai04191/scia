@@ -11,20 +11,20 @@ enum AppDependencies {
     /// UIテストでは、アプリはテストと別のプロセスで起動され、これを受け取らないため、ふだんどおりに始める。
     static let isHostingUnitTests = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
 
-    /// ユニットテストのホストの、設定とチューニングの保存先。起動のたびに空にする。
-    /// 端末のアプリの保存先を読むと、端末で変えた設定（絵文字をTwemojiにするなど）でテストの結果が変わるため。
-    private static let unitTestHostDefaults: UserDefaults? = {
-        guard isHostingUnitTests else { return nil }
-        let suiteName = "net.mizle.scia.unit-test-host"
+    /// テストの、設定とチューニングの保存先。起動のたびに空にする。ユニットテストのホストと、起動の引数`-usesTestDefaults YES`を渡すUIテストが使う。
+    /// 端末のアプリの保存先を読むと、端末で変えた設定（絵文字をTwemojiにするなど）や最後に見ていたタブでテストの結果が変わるため。
+    private static let testDefaults: UserDefaults? = {
+        guard isHostingUnitTests || UserDefaults.standard.bool(forKey: "usesTestDefaults") else { return nil }
+        let suiteName = "net.mizle.scia.tests"
         guard let defaults = UserDefaults(suiteName: suiteName) else {
-            preconditionFailure("ユニットテストのホストのUserDefaultsを作れない")
+            preconditionFailure("テストのUserDefaultsを作れない")
         }
         defaults.removePersistentDomain(forName: suiteName)
         return defaults
     }()
 
-    /// 撮影モードとユニットテストのホストでは、端末に残った値を使わない保存先。
-    private static var isolatedDefaults: UserDefaults? { ScenarioMode.defaults ?? unitTestHostDefaults }
+    /// 撮影モードとテストでは、端末に残った値を使わない保存先。
+    private static var isolatedDefaults: UserDefaults? { ScenarioMode.defaults ?? testDefaults }
     #endif
 
     static let tuning: TuningStore = {
