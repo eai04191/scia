@@ -432,60 +432,10 @@ struct MediaReencoderTests {
         #expect(info.frameRate <= 31)
     }
 
-    /// HLGテスト動画の左から並んだグレーバーの信号値。HLGの0.75はBT.2408の参照白（203 nit）に対応する。
+    /// HLGのテスト動画（Fixtures/video_hlg.mp4）の、左から並んだグレーバーの信号値。HLGの0.75はBT.2408の参照白（203 nit）に対応する。
+    /// iPhoneのHDR動画と同じBT.2020・HLG 10bit HEVC形式で、320×180、30fpsの10コマをAVAssetWriterで書き出したもの。
+    /// テストの中では書き出さない。HDRの動画を書き出すと、VideoToolboxがMetalPerformanceShadersのmetallibを読む。読み込みに失敗するとシステムのassertionでテストのプロセスごと落ち、全部のテストが失敗する（2026年12月6日と28日に起きた）。
     private static let hlgLevels: [Double] = [0.25, 0.5, 0.75, 0.9, 1.0]
-
-    /// iPhoneのHDR動画と同じBT.2020・HLG 10bit HEVC形式で、グレーバーを並べたテスト動画を書き出す。
-    private func writeHLGVideo(width: Int, height: Int, to url: URL) async throws {
-        let progress = StallProgress.current
-        let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
-        let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
-            AVVideoCodecKey: AVVideoCodecType.hevc,
-            AVVideoWidthKey: width,
-            AVVideoHeightKey: height,
-            AVVideoColorPropertiesKey: [
-                AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_2020,
-                AVVideoTransferFunctionKey: AVVideoTransferFunction_ITU_R_2100_HLG,
-                AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_2020,
-            ],
-            AVVideoCompressionPropertiesKey: [AVVideoProfileLevelKey: kVTProfileLevel_HEVC_Main10_AutoLevel as String],
-        ])
-        let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: nil)
-        writer.add(input)
-        #expect(writer.startWriting())
-        writer.startSession(atSourceTime: .zero)
-        for frame in 0..<10 {
-            try await waitUntil { input.isReadyForMoreMediaData }
-            var buffer: CVPixelBuffer?
-            CVPixelBufferCreate(nil, width, height, kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange, nil, &buffer)
-            let pixelBuffer = try #require(buffer)
-            CVPixelBufferLockBaseAddress(pixelBuffer, [])
-            // 10bitのvideo rangeで、16bitの上位10bitに入れる。灰色なので、色差は中央の512。
-            let luma = try #require(CVPixelBufferGetBaseAddressOfPlane(pixelBuffer, 0)).assumingMemoryBound(to: UInt16.self)
-            let lumaStride = CVPixelBufferGetBytesPerRowOfPlane(pixelBuffer, 0) / 2
-            for row in 0..<height {
-                for column in 0..<width {
-                    let level = Self.hlgLevels[column * Self.hlgLevels.count / width]
-                    luma[row * lumaStride + column] = UInt16((64 + 876 * level).rounded()) << 6
-                }
-            }
-            let chroma = try #require(CVPixelBufferGetBaseAddressOfPlane(pixelBuffer, 1)).assumingMemoryBound(to: UInt16.self)
-            let chromaStride = CVPixelBufferGetBytesPerRowOfPlane(pixelBuffer, 1) / 2
-            for index in 0..<(chromaStride * height / 2) {
-                chroma[index] = 512 << 6
-            }
-            CVPixelBufferUnlockBaseAddress(pixelBuffer, [])
-            CVBufferSetAttachment(pixelBuffer, kCVImageBufferColorPrimariesKey, kCVImageBufferColorPrimaries_ITU_R_2020, .shouldPropagate)
-            CVBufferSetAttachment(pixelBuffer, kCVImageBufferTransferFunctionKey, kCVImageBufferTransferFunction_ITU_R_2100_HLG, .shouldPropagate)
-            CVBufferSetAttachment(pixelBuffer, kCVImageBufferYCbCrMatrixKey, kCVImageBufferYCbCrMatrix_ITU_R_2020, .shouldPropagate)
-            #expect(adaptor.append(pixelBuffer, withPresentationTime: CMTime(value: CMTimeValue(frame), timescale: 30)))
-            progress.note("HLGテスト動画のフレーム\(frame)を追加した")
-        }
-        input.markAsFinished()
-        await writer.finishWriting()
-        #expect(writer.status == .completed)
-        progress.note("テスト動画を書き終えた")
-    }
 
     /// SDR動画の先頭フレームから、各カラーバー中央の輝度を0（黒）〜1（白）で読み取る。
     private func bandLuma(of url: URL) async throws -> [Double] {
@@ -520,8 +470,7 @@ struct MediaReencoderTests {
     @Test func tonemapsHLGVideoToSDR() async throws {
         let progress = StallProgress.current
         let directory = try makeDirectory()
-        let source = directory.appending(path: "hlg.mov")
-        try await writeHLGVideo(width: 320, height: 180, to: source)
+        let source = try #require(Bundle.module.url(forResource: "video_hlg", withExtension: "mp4", subdirectory: "Fixtures"))
 
         let reference = directory.appending(path: "reference.mp4")
         let session = try #require(AVAssetExportSession(asset: AVURLAsset(url: source), presetName: AVAssetExportPreset1280x720))

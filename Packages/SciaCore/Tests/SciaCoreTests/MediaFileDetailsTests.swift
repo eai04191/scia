@@ -5,7 +5,6 @@ import ImageIO
 import SciaTesting
 import Testing
 import UniformTypeIdentifiers
-import VideoToolbox
 @testable import SciaCore
 
 /// ビューアで開いたメディアの、ファイルの中身から読む情報を確かめる。
@@ -159,10 +158,7 @@ struct MediaFileDetailsTests {
 
     /// HLGのHEVCの動画は、HEVCとHLGのHDRとする。
     @Test func readsHLGVideoAsHDR() async throws {
-        let file = try makeDirectory().appending(path: "hlg.mov")
-        try await writeHLGVideo(to: file)
-
-        let details = await MediaFileDetails.movie(AVURLAsset(url: file))
+        let details = await MediaFileDetails.movie(AVURLAsset(url: try fixture("video_hlg")))
 
         #expect(details.videoCodec == "HEVC")
         #expect(details.dynamicRange == .hlg)
@@ -184,23 +180,10 @@ struct MediaFileDetailsTests {
         #expect(MediaFileDetails.audioCodecName(kAudioFormatOpus) == "Opus")
     }
 
-    private func writeHLGVideo(to url: URL) async throws {
-        try await writeVideo(width: 64, height: 64, codec: .hevc, settings: [
-            AVVideoColorPropertiesKey: [
-                AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_2020,
-                AVVideoTransferFunctionKey: AVVideoTransferFunction_ITU_R_2100_HLG,
-                AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_2020,
-            ],
-            AVVideoCompressionPropertiesKey: [AVVideoProfileLevelKey: kVTProfileLevel_HEVC_Main10_AutoLevel as String],
-        ], hlg: true, to: url)
-    }
-
-    /// 3コマの動画を書く。`hlg`なら、コマにHLGの色の情報を付ける。
-    private func writeVideo(width: Int, height: Int, codec: AVVideoCodecType, settings: [String: Any] = [:], transform: CGAffineTransform = .identity, hlg: Bool = false, to url: URL) async throws {
+    /// 3コマの動画を書く。
+    private func writeVideo(width: Int, height: Int, codec: AVVideoCodecType, transform: CGAffineTransform = .identity, to url: URL) async throws {
         let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
-        var outputSettings: [String: Any] = [AVVideoCodecKey: codec, AVVideoWidthKey: width, AVVideoHeightKey: height]
-        outputSettings.merge(settings) { _, new in new }
-        let input = AVAssetWriterInput(mediaType: .video, outputSettings: outputSettings)
+        let input = AVAssetWriterInput(mediaType: .video, outputSettings: [AVVideoCodecKey: codec, AVVideoWidthKey: width, AVVideoHeightKey: height])
         input.transform = transform
         let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: nil)
         writer.add(input)
@@ -209,13 +192,8 @@ struct MediaFileDetailsTests {
         for frame in 0..<3 {
             try await waitUntil { input.isReadyForMoreMediaData }
             var buffer: CVPixelBuffer?
-            CVPixelBufferCreate(nil, width, height, hlg ? kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange : kCVPixelFormatType_32BGRA, nil, &buffer)
+            CVPixelBufferCreate(nil, width, height, kCVPixelFormatType_32BGRA, nil, &buffer)
             let pixelBuffer = try #require(buffer)
-            if hlg {
-                CVBufferSetAttachment(pixelBuffer, kCVImageBufferColorPrimariesKey, kCVImageBufferColorPrimaries_ITU_R_2020, .shouldPropagate)
-                CVBufferSetAttachment(pixelBuffer, kCVImageBufferTransferFunctionKey, kCVImageBufferTransferFunction_ITU_R_2100_HLG, .shouldPropagate)
-                CVBufferSetAttachment(pixelBuffer, kCVImageBufferYCbCrMatrixKey, kCVImageBufferYCbCrMatrix_ITU_R_2020, .shouldPropagate)
-            }
             #expect(adaptor.append(pixelBuffer, withPresentationTime: CMTime(value: CMTimeValue(frame), timescale: 30)))
         }
         input.markAsFinished()
