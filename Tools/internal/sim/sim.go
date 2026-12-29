@@ -2,41 +2,17 @@ package sim
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
-	"math"
 	"os"
 	"os/signal"
 	"scia.tools/internal/tool"
 	"slices"
-	"strconv"
 	"strings"
 	"sync/atomic"
 	"syscall"
 	"time"
 )
 
-type DragPoint struct {
-	X  float64 `json:"x"`
-	Y  float64 `json:"y"`
-	DT int     `json:"dt_ms"`
-}
-
-func Drag(x1, y1, x2, y2 float64) []DragPoint {
-	steps := max(1, int(math.Ceil(math.Hypot(x2-x1, y2-y1)/20)))
-	points := []DragPoint{{x1, y1, 0}}
-	for i := 1; i <= steps; i++ {
-		points = append(points, DragPoint{math.RoundToEven((x1+(x2-x1)*float64(i)/float64(steps))*10) / 10, math.RoundToEven((y1+(y2-y1)*float64(i)/float64(steps))*10) / 10, 32})
-	}
-	for i := 0; i < 16; i++ {
-		y := y2
-		if i%2 == 0 {
-			y += 0.5
-		}
-		points = append(points, DragPoint{x2, y, 16})
-	}
-	return points
-}
 func Run(args []string) (err error) {
 	leaseSeconds, err := envSeconds("LEASE_SECONDS", 1800)
 	if err != nil {
@@ -63,7 +39,7 @@ func Run(args []string) (err error) {
 	}()
 	r := runner{ctx, time.Now, leaseSeconds}
 	if len(args) == 0 {
-		return fail("使い方: Tools/run sim shot|dump|reset|busy|ready|destination '<端末>' [オプション]、Tools/run sim open '<端末>' <URL>、Tools/run sim ctl '<端末>' <simctlの操作> [引数...]、Tools/run sim axe '<端末>' <操作> [引数...]、Tools/run sim acquire [--wait <秒>] ['<端末>']、Tools/run sim release [--numbered]、Tools/run sim status、Tools/run sim leased ['<端末>']、Tools/run sim drag <x1> <y1> <x2> <y2>")
+		return fail("使い方: Tools/run sim shot|dump|reset|busy|ready|destination '<端末>' [オプション]、Tools/run sim open '<端末>' <URL>、Tools/run sim ctl '<端末>' <simctlの操作> [引数...]、Tools/run sim axe '<端末>' <操作> [引数...]、Tools/run sim acquire [--wait <秒>] ['<端末>']、Tools/run sim release [--numbered]、Tools/run sim status、Tools/run sim leased ['<端末>']")
 	}
 	operation := args[0]
 	args = args[1:]
@@ -113,21 +89,6 @@ func Run(args []string) (err error) {
 			return fail("使い方: Tools/run sim open '<端末>' <URL>")
 		}
 		return r.open(args[0], args[1])
-	case "drag":
-		if len(args) != 4 {
-			return fail("使い方: Tools/run sim drag <x1> <y1> <x2> <y2>")
-		}
-		var v [4]float64
-		for i, a := range args {
-			v[i], err = strconv.ParseFloat(a, 64)
-			if err != nil {
-				return err
-			}
-			if math.IsNaN(v[i]) || math.IsInf(v[i], 0) {
-				return fail("座標は有限の数にする")
-			}
-		}
-		return json.NewEncoder(os.Stdout).Encode(Drag(v[0], v[1], v[2], v[3]))
 	case "acquire":
 		return r.acquire(args)
 	case "release":
