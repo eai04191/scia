@@ -11,7 +11,7 @@ SciaはストリーミングAPIでタイムラインが流れるiOS向けMastodo
 - `README.md`・`FEATURES.md`・`PRIVACY.md`・`docs/server-compatibility.md`は人間向け文書（`README.md`/`FEATURES.md`は人の承認が必要）
 - docs・コメント・commit messageに書く理由は、ユーザーが示したもの・コードや実動で確かめた事実・技術的制約に限る。agentが推測した理由（ユーザーの使い方の見込み等）は書かない
 - 引き継ぎメモは元checkoutの`.handoff/`に置き、worktree内には置かず作業後に消す。言い方を指摘されたら`Tools/coined-words.json`へ足す
-- detached HEADで実装を始めるときは、同じHEADに変更目的を表す`feat/`・`fix/`・`chore/`等のbranchを作ってから作業する。`claude/<random>`のようなランダム名なら作業開始時に`git branch -m`で意味の分かる名前に変える。新しいworktreeに`Config/Local.xcconfig`・`Config/CacheLocal.xcconfig`がなければ元checkoutから存在する分だけコピーする
+- detached HEADで実装を始めるときは、同じHEADに変更目的を表す`feat/`・`fix/`・`chore/`等のbranchを作ってから作業する。`t3/<random>`や`claude/<random>`のようなランダム名なら作業開始時に`git branch -m`で意味の分かる名前に変える。新しいworktreeに`Config/Local.xcconfig`・`Config/CacheLocal.xcconfig`がなければ元checkoutから存在する分だけコピーする
 - subagentの別worktreeからcommitを取り込んだら、`git cherry HEAD <branch>`の全行が`-`であることと未追跡含め差分が空であることを確認し、`--force`なしで`git worktree remove`と`git branch -D`で消す
 - commit messageはConventional Commits（使う人向けは`feat:`/`fix:`/`perf:`、開発用は`feat(dev):`等）。pushはユーザーが行うためagentはcommitまでで止め、mainへのマージは`merge-to-main`スキル明示起動時のみ行う
 

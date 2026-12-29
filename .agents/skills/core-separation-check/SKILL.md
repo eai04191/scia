@@ -20,7 +20,7 @@ XとYは起動のたびに新しく作る。前回のsessionに頼まない。�
 
 ### branch
 
-- X、Y、親は、それぞれ自分のworktreeとbranchで作業する。X、Yは`use_worktree: true`で始める
+- X、Y、親は、それぞれ自分のworktreeとbranchで作業する
 - 親はXとYのworktreeで、手順5の取り込み以外のgit操作（commit、merge、reset、checkout、rebaseなど）もファイルの変更もしない。実行するのは`git -C <worktree> log`、`git show <branch>:<path>`などの読み取り専用操作だけ
 - YはXのbranchとworktreeに触らない。XはYのbranchに触らない
 - 2つのbranchがつながるのは、親がYのbranchをXのbranchへmergeするときだけ。XとYはmergeしない
@@ -29,7 +29,7 @@ XとYは起動のたびに新しく作る。前回のsessionに頼まない。�
 
 ### 名前
 
-- `start_session`の`title`は「X: 」か「Y: 」で始め、続けて中身を書く（「X: Mac版に通知とスレッドを足す」）。`name`と`branch_name`は`x-`か`y-`で始める（`x-mac-notifications`）。サイドバーやbranchの名前から、どちらのsessionかを見分けられるようにするため
+- `t3_thread_launch`の`title`は「X: 」か「Y: 」で始め、続けて中身を書く（「X: Mac版に通知とスレッドを足す」）。`workspaceStrategy`の`branch`は`x-`か`y-`で始める（`x-mac-notifications`）。サイドバーやbranchの名前から、どちらのsessionかを見分けられるようにするため
 
 ### 伝えること
 
@@ -40,15 +40,16 @@ XとYは起動のたびに新しく作る。前回のsessionに頼まない。�
 
 ### 子の報告を読む
 
-- 子のturnが終わったら、通知の冒頭だけで判断しない。`mcp__ccd_session_mgmt__list_events`で報告の全文を読み、そのbranchを`git log`で読み、記録があれば読む
-- ユーザーが子のsessionで直接進めたturnの通知は、親に届かない。ユーザーに状況を答える前と、次の手順へ進む前に、子のsessionの`list_events`と`git log`で最新の状態を確かめる
+- 子のturnが終わったら、通知の冒頭だけで判断しない。`mcp__t3-code__t3_thread_read`で報告の全文を読み（切れていれば`itemId`と`textOffset`で続きを読む）、そのbranchを`git log`で読み、記録があれば読む
+- `notifyOnCompletion`の通知が届くのは、子の最初のturnだけ。`t3_thread_send`で頼んだturnは、`mcp__t3-code__t3_thread_wait`で終わるのを待つ
+- ユーザーが子のsessionで直接進めたturnの通知は、親に届かない。ユーザーに状況を答える前と、次の手順へ進む前に、子のsessionの`t3_thread_read`と`git log`で最新の状態を確かめる
 
 ## 手順
 
 ### 1. Xを始める
 
 - Xを始めるbranchを決める。`base:`があればそれ、なければmain。`base:`のbranchを使えるのは、mainにないcommitが、Xのsessionのcommitと、親が手順5で取り込んだmergeのcommit（とそれで入ったYのcommit）だけで、`Mac/FINDINGS.md`にiOS版の事実がないときだけ。どちらかが分からなければ、ユーザーに聞く
-- `mcp__ccd_session__start_session`を、`initiation: "user_asked"`、`context: "fresh"`、`use_worktree: true`、`source_branch`に決めたbranchで呼ぶ。`fork`にしない（親の会話にApp/Sourcesの中身が入っていることがあるため）
+- `mcp__t3-code__t3_thread_launch`を、`message`にbrief、`workspaceStrategy`に`{type: "worktree", baseRef: <決めたbranch>, branch: "x-…", startFromOrigin: false}`、`notifyOnCompletion: true`を渡して呼ぶ。`startFromOrigin`を省くと、未pushのcommitが入らない。親の会話は引き継がれない。親の会話を引き継ぐ起動のしかた（`fork`のsubagentなど）は使わない（App/Sourcesの中身が入っていることがあるため）
 - briefは下の「Xへのbrief」で書く。親が気づいたSciaCoreの怪しいところ（UIに寄った名前の型など）は書かない。Xの判断にバイアスがかかるため
 
 ### 2. Xの報告を受ける
@@ -59,9 +60,9 @@ XとYは起動のたびに新しく作る。前回のsessionに頼まない。�
 
 ### 3. Yを始める
 
-- `mcp__ccd_session__start_session`を、`initiation: "user_asked"`、`context: "fresh"`、`use_worktree: true`で、mainから始める
+- `mcp__t3-code__t3_thread_launch`を、手順1と同じ形で、`baseRef`を`main`、`branch`を`y-…`にして呼ぶ
 - briefは下の「Yへのbrief」で書く。Xの記録の該当する項目と、手順2で確かめたApp側の事実を入れる
-- 手順6から戻ってきたときは、今回のYに頼む
+- 手順6から戻ってきたときは、今回のYに`mcp__t3-code__t3_thread_send`で頼む
 
 ### 4. Yの報告を受ける
 
@@ -71,10 +72,10 @@ XとYは起動のたびに新しく作る。前回のsessionに頼まない。�
 
 ### 5. XのbranchへYの変更を取り込む
 
-1. Xのsessionが動いていないことを`mcp__ccd_session_mgmt__get_session`で確かめる。動いていれば、止まるまで取り込まない
+1. Xのsessionが動いていないことを`mcp__t3-code__t3_thread_read`の`thread.status`で確かめる。動いていれば、止まるまで取り込まない
 2. Xのworktreeに未commitの変更がないことを`git -C <Xのworktree> status --short`で確かめる。あれば取り込まずにユーザーに報告する
 3. `git -C <Xのworktree> merge --no-edit refs/heads/main`、続けて`git -C <Xのworktree> merge --no-edit refs/heads/<Yのbranch>`で取り込む。mainを先に取り込むのは、前回のYがmainへrebaseされて入ったとき、Xに残る前回のYのcommitとmainのYのcommitの中身をそろえ、今回のYのmergeの基点をmainにするため。どちらかでconflictしたら`git -C <Xのworktree> merge --abort`で戻し、どのファイルかをユーザーに報告する。親はconflictを解決しない
-4. Xのsessionに`SendMessage`で、下の「Xへの確認の依頼」を送る。送る前に、決まりの「伝えること」で読み直す <!-- coined-words: allow -->
+4. Xのsessionに`mcp__t3-code__t3_thread_send`で、下の「Xへの確認の依頼」を送る。送る前に、決まりの「伝えること」で読み直す <!-- coined-words: allow -->
 
 ### 6. Xの報告を受けて、ユーザーに伝える
 

@@ -1,7 +1,7 @@
 ---
 name: merge-to-main
 description: sciaの作業branchを、ほかのスレッドと順番に1つずつ、ローカルのmainへ安全に入れる。残タスクや同意を取っていない項目がないかを確かめ、mergeに適切な単位かを判断してから、Tools/run merge-queueの列に並べる。番が来たら最新のmainへrebaseし、まだ通っていないmake checkとmake testだけを走らせてfast-forwardで入れ、archiveしてよいかを伝える。ユーザーがmerge-to-mainスキルを明示的に起動したときだけ使う。
-argument-hint: "[after:<セッションID>... | after-branch:<branch>...]"
+argument-hint: "[after:<スレッドID>... | after-branch:<branch>...]"
 disable-model-invocation: true
 ---
 
@@ -22,7 +22,15 @@ targetは、指定がなければ`git symbolic-ref --short refs/remotes/origin/H
 - Claude Code: [claude.md](references/claude.md)
 - Codex: [codex.md](references/codex.md)
 
-`after-branch:`は両方で使える。`git show-ref --verify refs/heads/<branch>`で存在を確かめてからキューに渡す。別のエージェントのチャットを参照するツールがない場合も、ユーザーが指定したbranchで依存関係を表せる。IDからbranchを特定できなければ推測せず、解決できなかったIDを報告する。
+`after-branch:`は両方で使える。`git show-ref --verify refs/heads/<branch>`で存在を確かめてからキューに渡す。別のエージェントのスレッドを参照するツールがない場合も、ユーザーが指定したbranchで依存関係を表せる。IDからbranchを特定できなければ推測せず、解決できなかったIDを報告する。
+
+### T3 Codeのスレッド
+
+`t3_`で始まるツールの名前には、Claude Codeでは`mcp__t3-code__`、Codexでは`mcp__t3_code__`が前に付く。T3 Codeの外で動いていてツールがなければ、`after-branch:`だけを使い、タイトルは変えない。
+
+- `after:<ID>`は`t3_thread_read`でそのスレッドの`thread.branch`を引く。`thread.worktreePath`がこのリポジトリのworktreeであること（`git worktree list`）と、ローカルbranchの存在（`git show-ref --verify refs/heads/<branch>`）を確かめる。スレッドのタイトルをbranch名と見なさない
+- 終了コード5のときは、同じツールで`thread.status`を読む。`running`なら並び直す。それ以外なら最後の報告を読み、バックグラウンドの処理の結果を待っているだけなら並び直し、そうでなければ共通手順に従って報告する
+- 完了時のタイトルは`t3_thread_list`の`currentThreadId`の行で現在のものを読み、`t3_thread_update`に`action: "rename"`と新しいタイトル全体を渡して変える。`threadId`は省く（自分のスレッドになる）
 
 ## 1. 残タスクと、同意を取っていない項目を確かめる
 
@@ -58,7 +66,7 @@ targetは、指定がなければ`git symbolic-ref --short refs/remotes/origin/H
 
 ## 3. 列に並ぶ
 
-- 引数の`after:`のIDごとに、実行環境の参照に従って前提のbranchを解決する。解決できなければ、並ばずに報告する
+- 引数の`after:`のIDごとに、「T3 Codeのスレッド」に従って前提のbranchを解決する。解決できなければ、並ばずに報告する
 - 作業ツリーに未commitの変更がないことを確かめてから、作業branchのworktreeで`Tools/run merge-queue run <前提のbranch>...`を実行環境の参照に従って起動し、終了コードを処理する。並んだことを伝える。待っている間と走っている間は、作業ツリーを変えない。列は`Tools/run merge-queue status`で見られる
 
 ## 4. 終わったら
@@ -72,7 +80,7 @@ targetは、指定がなければ`git symbolic-ref --short refs/remotes/origin/H
   - 作業branchの変更が原因なら、作業branchで直してcommitし、手順2の5からやり直して並び直す
   - 作業branchの変更が触れていないテストなら、一度だけ並び直す。通れば、たまに落ちるテストとして報告に書く。また落ちたら報告する。`Tools/run check-stamp missing <targetのSHA>`で、targetの時点では通っていたかも添える
   - 直すのに、仕様や挙動の判断が要るなら、報告する
-- 5（前提のbranchが、列にもmainにもないまま10分経った）: 実行環境の参照に従って前提のスレッドの状態を確認する。まだ作業中と確認できたら並び直す。止まっている場合や、`after-branch:`だけでスレッドが不明な場合は、どの前提が入らなかったかを報告する
+- 5（前提のbranchが、列にもmainにもないまま10分経った）: 「T3 Codeのスレッド」に従って前提のスレッドの状態を確認する。まだ作業中と確認できたら並び直す。止まっている場合や、`after-branch:`だけでスレッドが不明な場合は、どの前提が入らなかったかを報告する
 - 6（FEATURES.mdかREADME.mdの変更を人が承認していない）: ユーザーに、自分の端末で出力にある`Tools/run human-review approve <commit>`を走らせて承認してもらうよう頼み、ターンを終える。agentは承認を走らせない。承認されたと伝えられたら、手順3で並び直す
 - 1（それ以外）: 出力を報告する
 
@@ -90,9 +98,9 @@ targetは、指定がなければ`git symbolic-ref --short refs/remotes/origin/H
 手順1で確かめたことに加えて、手順2から4の間に出たものを見直す。
 
 - 報告だけして直していないこと（たまに落ちるテストなど）
-- 片付け: プロジェクトの指示が置き場所を決めている引き継ぎのメモ（`.handoff/`）で、消すべきものが残っていないか。このセッションが始めた別のセッションが、まだ動いていないか。このセッションのsubagentが作業したworktree（`git worktree list`の`.claude/worktrees/agent-*`のうち、このセッションが起動したもの）とそのbranchが残っていないか。残っていれば、archiveの前に片付けるものに入れ、未commitの変更がないことと変更がtargetに含まれていることを確かめたうえで、消してよいかを同じ報告で聞く
+- 片付け: プロジェクトの指示が置き場所を決めている引き継ぎのメモ（`.handoff/`）で、消すべきものが残っていないか。このセッションが始めた別のセッションが、まだ動いていないか。このセッションのsubagentが作業したworktree（`git worktree list`の`.claude/worktrees/agent-*`と、T3 Codeの`delegate_task`が作ったもののうち、このセッションが起動したもの）とそのbranchが残っていないか。残っていれば、archiveの前に片付けるものに入れ、未commitの変更がないことと変更がtargetに含まれていることを確かめたうえで、消してよいかを同じ報告で聞く
 - このmergeの外の変更: 別のリポジトリへのcommitなど、ユーザーが後で扱う必要があるもの
 
 見つけたものはarchiveの前に片付けるものと、閉じても困らないものに分けて挙げる。片付けるものがなければ（何も見つからないか、閉じても困らないものだけなら）「archiveしてよい」と書く。どちらも確認せずに直したりdocsに書き足したりしない。
 
-「archiveしてよい」と書いたら、実行環境の参照に従ってthread名の先頭に✅を付ける。そのあと同じthreadで作業を始めたら、最初に✅を外す。
+「archiveしてよい」と書いたら、「T3 Codeのスレッド」に従ってthread名の先頭に✅を付ける。そのあと同じthreadで作業を始めたら、最初に✅を外す。
