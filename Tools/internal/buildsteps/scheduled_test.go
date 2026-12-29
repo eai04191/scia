@@ -96,8 +96,18 @@ test "$(cat before/App/Screen.swift)" = before
 test "$(cat after/App/Screen.swift)" = after
 test -s changes.diff
 test -n "$(cat)"
-while test "$1" != --output-last-message; do shift; done
-echo "$RESULT" > "$2"
+while test "$#" -gt 0; do
+  case "$1" in
+    --ignore-user-config|*forced_login_method=*|*model_provider=*)
+      echo "Codex provider overridden: $1" >&2
+      exit 1;;
+    --model) model=$2; shift;;
+    --output-last-message) output=$2; shift;;
+  esac
+  shift
+done
+test "$model" = gpt-6.2-sol
+echo "$RESULT" > "$output"
 `)
 	run := func(wantSuccess bool) {
 		t.Helper()

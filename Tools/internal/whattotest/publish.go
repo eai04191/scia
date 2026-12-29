@@ -78,8 +78,8 @@ func generate(inputs, output string) (notes, error) {
 		return notes{}, err
 	}
 	cmd := exec.Command("codex", "exec", "--model", "gpt-6.2-sol", "--effort", "medium",
-		"--ignore-user-config", "-c", `forced_login_method="chatgpt"`, "--sandbox", "read-only",
-		"--ephemeral", "--skip-git-repo-check", "--output-schema", filepath.Join(source, "schema.json"),
+		"--sandbox", "read-only", "--ephemeral", "--skip-git-repo-check",
+		"--output-schema", filepath.Join(source, "schema.json"),
 		"--output-last-message", output, "-")
 	cmd.Dir = inputs
 	cmd.Stdin = bytes.NewReader(prompt)
